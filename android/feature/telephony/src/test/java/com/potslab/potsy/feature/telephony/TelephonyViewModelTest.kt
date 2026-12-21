@@ -6,6 +6,7 @@ import com.potslab.potsy.core.common.FixedClockProvider
 import com.potslab.potsy.core.mock.fixtures.MockFixtures
 import com.potslab.potsy.core.mock.repositories.MockTelephonyRepository
 import com.potslab.potsy.core.mock.telephony.MockTelephonyGateway
+import com.potslab.potsy.core.model.AudioRoute
 import com.potslab.potsy.core.model.CallMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,6 +96,33 @@ class TelephonyViewModelTest {
         assertThat(viewModel.uiState.value.busyEnabled).isTrue()
         assertThat(viewModel.uiState.value.secretary.busyAutoAnswerEnabled).isTrue()
         assertThat(viewModel.uiState.value.secretary.greetingTemplate).contains("цифровой ассистент")
+    }
+
+    @Test
+    fun audioRouteSelectionChangesActiveCallRoute() = runTest {
+        advanceUntilIdle()
+        viewModel.updateDraftName("Мария, «Пряный»")
+        viewModel.updateDraftGoal("Забронировать столик")
+        viewModel.prepareCall()
+        advanceUntilIdle()
+        viewModel.confirmCall()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.active?.audioRoute).isEqualTo(AudioRoute.ESP32_HANDSFREE)
+
+        viewModel.setAudioRouteByIndex(0)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.active?.audioRoute).isEqualTo(AudioRoute.PHONE_MIC)
+        assertThat(viewModel.uiState.value.active?.handsfree).isFalse()
+
+        viewModel.setAudioRouteByIndex(2)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.active?.audioRoute).isEqualTo(AudioRoute.BT_HEADSET)
+        assertThat(viewModel.uiState.value.message).contains("BT-гарнитура")
+
+        viewModel.setAudioRouteByIndex(1)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.active?.audioRoute).isEqualTo(AudioRoute.ESP32_HANDSFREE)
+        assertThat(viewModel.uiState.value.active?.handsfree).isTrue()
     }
 
     @Test

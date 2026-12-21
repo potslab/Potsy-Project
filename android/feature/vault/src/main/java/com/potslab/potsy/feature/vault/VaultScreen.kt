@@ -28,6 +28,7 @@ import com.potslab.potsy.core.designsystem.components.PotsyOptionRow
 import com.potslab.potsy.core.designsystem.components.PotsyProgress
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsyTextField
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.RagHit
@@ -116,7 +117,7 @@ fun VaultScreen(
                 accent = colors.neonViolet,
             )
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PotsyWrapRow {
                 PotsyButton(
                     text = if (state.connected) "Переподключить папку" else "Подключить папку",
                     onClick = onConnect,
@@ -241,22 +242,23 @@ fun VaultScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 if (!state.editing) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PotsyWrapRow {
                         PotsyButton(text = "Редактировать", onClick = onStartEdit, accent = colors.neonCyan, filled = true)
                         PotsyButton(text = "Переименовать", onClick = onStartRename, accent = colors.neonViolet)
                         PotsyButton(text = "Удалить", onClick = onDelete, accent = colors.danger)
                     }
                     if (state.renaming) {
                         Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PotsyTextField(value = state.renameDraft, onValueChange = onRenameDraftChange, modifier = Modifier.weight(1f), label = "Новое имя")
+                        PotsyTextField(value = state.renameDraft, onValueChange = onRenameDraftChange, modifier = Modifier.fillMaxWidth(), label = "Новое имя")
+                        Spacer(Modifier.height(8.dp))
+                        PotsyWrapRow {
                             PotsyButton(text = "Сохранить", onClick = onConfirmRename, accent = colors.neonMint, filled = true)
                             PotsyButton(text = "Отмена", onClick = onCancelRename, accent = colors.textSecondary)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     if (doc.links.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PotsyWrapRow(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(text = "Связи:", style = typography.monoMicro, color = colors.textSecondary)
                             doc.links.take(3).forEach { link ->
                                 PotsyChip(text = link, selected = false, onClick = { onWikiLink(link) }, accent = colors.neonViolet)
@@ -288,7 +290,7 @@ fun VaultScreen(
                         minLines = 8,
                     )
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PotsyWrapRow {
                         PotsyButton(text = "Сохранить", onClick = onSave, accent = colors.neonMint, filled = true)
                         PotsyButton(text = "Отмена", onClick = onCancelEdit, accent = colors.textSecondary)
                     }

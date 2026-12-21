@@ -103,4 +103,13 @@ class VaultViewModelTest {
         viewModel.resetGraph()
         assertThat(viewModel.uiState.value.graphScale).isEqualTo(1f)
     }
+
+    @Test
+    fun graphLabelsAreShortenedAtWordBoundary() {
+        assertThat(shortNodeLabel("Баннер Potsy", 16)).isEqualTo("Баннер Potsy")
+        val long = shortNodeLabel("Транскрипт: встреча с инвестором", 16)
+        assertThat(long).isEqualTo("Транскрипт…")
+        assertThat(shortNodeLabel("Встреча с инвестором (заметка)", 16)).isEqualTo("Встреча с…")
+        assertThat(shortNodeLabel("Планёрка по продукту Potsy", 16).length).isAtMost(16)
+    }
 }

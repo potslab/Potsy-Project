@@ -11,6 +11,7 @@ import com.potslab.potsy.core.mock.fixtures.MockFixtures
 import com.potslab.potsy.core.mock.fixtures.SystemFixtures
 import com.potslab.potsy.core.mock.providers.MockModelCatalogRepository
 import com.potslab.potsy.core.mock.telephony.MockTelephonyGateway
+import com.potslab.potsy.core.model.AudioRoute
 import com.potslab.potsy.core.model.BenchmarkResult
 import com.potslab.potsy.core.model.CallDraft
 import com.potslab.potsy.core.model.CallLogEntry
@@ -419,6 +420,8 @@ class MockTelephonyRepository @Inject constructor(
     override suspend fun declineIncoming(id: String): AppResult<Unit> = gateway.declineCall(id)
 
     override suspend fun setHandsfree(enabled: Boolean): AppResult<Unit> = gateway.setHandsfree(enabled)
+
+    override suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit> = gateway.setAudioRoute(route)
 
     override suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String) =
         gateway.setBusyAutoAnswer(enabled, greeting)

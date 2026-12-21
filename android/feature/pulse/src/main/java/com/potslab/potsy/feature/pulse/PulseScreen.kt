@@ -376,22 +376,27 @@ private fun SwipeableActionSticker(
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             var totalX = 0f
+                            var totalY = 0f
                             var dragged = false
                             val pointerId = down.id
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == pointerId } ?: break
                                 if (!change.pressed) break
-                                totalX += change.positionChange().x
-                                if (abs(totalX) > 12f) {
-                                    dragged = true
+                                val delta = change.positionChange()
+                                totalX += delta.x
+                                totalY += delta.y
+                                // Свайп по карточке — только горизонтальный (dx заметно больше dy),
+                                // иначе вертикальный скролл ленты открывал бы редактор как по тапу.
+                                if (!dragged && abs(totalX) > 12f && abs(totalX) > abs(totalY)) dragged = true
+                                if (dragged) {
                                     change.consume()
                                     dragX = totalX.coerceIn(-maxDrag, maxDrag)
                                 }
                             }
                             if (dragged) {
                                 if (totalX > threshold) onAccept() else if (totalX < -threshold) onDecline()
-                            } else {
+                            } else if (abs(totalX) <= 12f && abs(totalY) <= 12f) {
                                 onEdit()
                             }
                             dragX = 0f

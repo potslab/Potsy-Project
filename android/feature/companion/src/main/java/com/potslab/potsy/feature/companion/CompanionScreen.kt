@@ -25,6 +25,7 @@ import com.potslab.potsy.core.designsystem.components.PotsyOptionRow
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsySliderRow
 import com.potslab.potsy.core.designsystem.components.PotsyTextField
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.AvatarState
@@ -116,7 +117,7 @@ fun CompanionScreen(
                     PotsyBadge(text = "ПОДКЛЮЧЁН", color = colors.neonMint)
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PotsyButton(text = "Найти устройство", onClick = vm::findDevice, accent = colors.neonCyan, filled = true)
                     PotsyButton(text = "OTA", onClick = vm::requestOtaInfo, accent = colors.neonViolet)
                     PotsyButton(text = "Отвязать", onClick = vm::forgetDevice, accent = colors.danger)
@@ -260,7 +261,7 @@ fun CompanionScreen(
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonPulseMagenta, colors.neonAmber)) {
             Text(text = "УВЕДОМЛЕНИЯ НА УСТРОЙСТВЕ", style = typography.monoMicro, color = colors.neonPulseMagenta)
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PotsyWrapRow {
                 PotsyButton(
                     text = "Показать звонок на устройстве",
                     onClick = vm::notifyIncomingCallOnDevice,

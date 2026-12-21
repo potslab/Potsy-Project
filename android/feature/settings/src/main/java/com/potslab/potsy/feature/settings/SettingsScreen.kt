@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,13 +29,18 @@ import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.McpServerConfig
 import com.potslab.potsy.core.model.McpServerStatus
 import com.potslab.potsy.core.model.McpTransport
+import com.potslab.potsy.core.model.NetworkLogEntry
 import com.potslab.potsy.core.model.PermissionLevel
 import com.potslab.potsy.core.model.ToolCategory
 
 /**
- * LINK → Система: матрица разрешений (9 категорий × Выкл / Авто(чтение) / Спрашивать / Авто),
+ * LINK → Система: матрица разрешений (9 категорий × Выкл / Авто (чтение) / Спрашивать / Авто),
  * MCP-серверы (Streamable HTTP / SSE / локальный stdio, CRUD, подключение, инструменты),
  * приватность (Air-Gap, шифрование БД, автоудаление аудио, сетевой лог, батарея).
+ *
+ * Содержимое вынесено в [LazyColumn]: экран длинный (9 категорий + MCP-карточки + сетевой
+ * лог), и в один кадр рисуются только видимые элементы — иначе первый кадр содержит
+ * сотни узлов и валит программный рендерер эмулятора.
  */
 @Composable
 fun SettingsScreen(
@@ -44,18 +49,89 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 148.dp),
 ) {
-    val colors = LocalPotsyColors.current
-    val typography = LocalPotsyTypography.current
-    val scroll = rememberScrollState()
-
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .verticalScroll(scroll)
-                .padding(contentPadding),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item(key = "header") { SettingsHeader(state) }
+
+        item(key = "privacy_header") {
+            PotsySectionHeader(
+                title = "Приватность и Air-Gap",
+                subtitle = "Исходящие облачные действия проходят через профиль маршрутизации",
+                accent = LocalPotsyColors.current.neonMint,
+            )
+        }
+        item(key = "privacy") { PrivacyCard(state, vm) }
+
+        item(key = "permissions_header") {
+            PotsySectionHeader(
+                title = "Матрица разрешений инструментов",
+                subtitle = "9 категорий × Выкл / Авто (чтение) / Спрашивать / Авто",
+                accent = LocalPotsyColors.current.neonCyan,
+            )
+        }
+        items(ToolCategory.entries, key = { "perm_${it.name}" }) { category ->
+            PermissionCard(
+                category = category,
+                level = state.permissions[category] ?: PermissionLevel.ASK,
+                onSelect = { index -> vm.setPermissionByIndex(category, index) },
+            )
+        }
+
+        item(key = "mcp_header") {
+            PotsySectionHeader(
+                title = "MCP-серверы",
+                subtitle = "Streamable HTTP · SSE · локальный stdio · подключение и инструменты",
+                accent = LocalPotsyColors.current.neonViolet,
+            )
+        }
+        item(key = "mcp_add") {
+            PotsyButton(
+                text = "+ Добавить MCP-сервер",
+                onClick = vm::startAddMcp,
+                accent = LocalPotsyColors.current.neonViolet,
+                filled = true,
+            )
+        }
+        state.mcpDraft?.let { draft ->
+            item(key = "mcp_draft") { McpDraftCard(draft = draft, vm = vm) }
+        }
+        if (state.mcpServers.isEmpty()) {
+            item(key = "mcp_empty") {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "MCP-серверы не настроены. Добавьте сервер, чтобы расширить инструменты агента.",
+                        style = LocalPotsyTypography.current.bodyMedium,
+                        color = LocalPotsyColors.current.textSecondary,
+                    )
+                }
+            }
+        }
+        items(state.mcpServers, key = { "mcp_${it.id}" }) { server ->
+            McpServerCard(server = server, status = state.mcpStatus[server.id], vm = vm)
+        }
+
+        item(key = "net_header") {
+            PotsySectionHeader(
+                title = "Сетевой лог",
+                subtitle = "Записей: ${state.networkLog.size} · что и куда уходило",
+                accent = LocalPotsyColors.current.neonAmber,
+            )
+        }
+        item(key = "net_toolbar") { NetworkLogToolbar(state, vm) }
+        items(state.networkLog.take(12), key = { "net_${it.id}" }) { entry ->
+            NetworkLogCard(entry)
+        }
+    }
+}
+
+@Composable
+private fun SettingsHeader(state: SettingsUiState) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Система", style = typography.headlineMedium, color = colors.textPrimary)
@@ -68,137 +144,127 @@ fun SettingsScreen(
             PotsyBadge(text = "SETTINGS", color = colors.neonAmber)
         }
         if (state.message != null) PotsyBadge(text = state.message, color = colors.neonMint)
+    }
+}
 
-        PotsySectionHeader(
-            title = "Приватность и Air-Gap",
-            subtitle = "Исходящие облачные действия проходят через профиль маршрутизации",
+@Composable
+private fun PrivacyCard(state: SettingsUiState, vm: SettingsViewModel) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonCyan), active = state.privacy.airGap) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "AIR-GAP И ШИФРОВАНИЕ", style = typography.monoMicro, color = colors.neonMint, modifier = Modifier.weight(1f))
+            PotsyBadge(
+                text = if (state.privacy.airGap) "AIR-GAP ON" else "AIR-GAP OFF",
+                color = if (state.privacy.airGap) colors.neonMint else colors.neonAmber,
+            )
+        }
+        PotsySwitchRow(
+            title = "Air-Gap (только локально)",
+            subtitle = "Блокировать все исходящие сетевые запросы",
+            checked = state.privacy.airGap,
+            onCheckedChange = vm::setAirGap,
             accent = colors.neonMint,
         )
-        GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonCyan), active = state.privacy.airGap) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "AIR-GAP И ШИФРОВАНИЕ", style = typography.monoMicro, color = colors.neonMint, modifier = Modifier.weight(1f))
-                PotsyBadge(
-                    text = if (state.privacy.airGap) "AIR-GAP ON" else "AIR-GAP OFF",
-                    color = if (state.privacy.airGap) colors.neonMint else colors.neonAmber,
-                )
-            }
-            PotsySwitchRow(
-                title = "Air-Gap (только локально)",
-                subtitle = "Блокировать все исходящие сетевые запросы",
-                checked = state.privacy.airGap,
-                onCheckedChange = vm::setAirGap,
-                accent = colors.neonMint,
-            )
-            PotsySwitchRow(
-                title = "Шифрование БД",
-                subtitle = "SQLCipher + ключ в Android Keystore",
-                checked = state.privacy.encryptDatabase,
-                onCheckedChange = vm::setEncryptDatabase,
-                accent = colors.neonCyan,
-            )
-            Text(text = "Автоудаление аудио", style = typography.monoSmall, color = colors.textSecondary)
-            PotsyOptionRow(
-                options = SettingsUiState.AUTO_DELETE_OPTIONS.map { if (it == 0) "Никогда" else "$it дн." },
-                selectedIndex = SettingsUiState.AUTO_DELETE_OPTIONS.indexOf(state.privacy.autoDeleteAudioDays).coerceAtLeast(1),
-                onSelect = vm::setAutoDeleteByIndex,
-                accent = colors.neonMint,
-            )
-            PotsySwitchRow(
-                title = "Оптимизация батареи",
-                subtitle = "Исключить из оптимизации для фоновой записи и BLE",
-                checked = state.privacy.batteryOptimizationExempt,
-                onCheckedChange = vm::setBatteryOptimizationExempt,
-                accent = colors.neonAmber,
-            )
-            PotsySwitchRow(
-                title = "Разрешить облачный fallback",
-                subtitle = "Если задан профиль с облаком",
-                checked = state.privacy.allowCloudFallback,
-                onCheckedChange = vm::setAllowCloudFallback,
-                accent = colors.neonCyan,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text =
-                    "Политика: ${state.routingPolicy.profile.label} · allowCloud=${state.routingPolicy.allowCloud} · " +
-                        "fallback=${state.routingPolicy.fallbackToCloud} · провайдер=${state.routingPolicy.cloudProviderId ?: "—"}",
-                style = typography.monoMicro,
-                color = colors.textSecondary,
-            )
-        }
-
-        PotsySectionHeader(
-            title = "Матрица разрешений инструментов",
-            subtitle = "9 категорий × Выкл / Авто (чтение) / Спрашивать / Авто",
+        PotsySwitchRow(
+            title = "Шифрование БД",
+            subtitle = "SQLCipher + ключ в Android Keystore",
+            checked = state.privacy.encryptDatabase,
+            onCheckedChange = vm::setEncryptDatabase,
             accent = colors.neonCyan,
         )
-        GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonCyan, colors.neonViolet)) {
-            ToolCategory.entries.forEach { category ->
-                val level = state.permissions[category] ?: PermissionLevel.ASK
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = category.label, style = typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        PotsyBadge(
-                            text = level.label,
-                            color = levelColor(level, colors),
-                        )
-                    }
-                    PotsyOptionRow(
-                        options = SettingsUiState.LEVELS.map { it.label },
-                        selectedIndex = SettingsUiState.LEVELS.indexOf(level),
-                        onSelect = { vm.setPermissionByIndex(category, it) },
-                        accent = levelColor(level, colors),
-                    )
-                }
-            }
-        }
-
-        PotsySectionHeader(
-            title = "MCP-серверы",
-            subtitle = "Streamable HTTP · SSE · локальный stdio · подключение и инструменты",
-            accent = colors.neonViolet,
+        Text(text = "Автоудаление аудио", style = typography.monoSmall, color = colors.textSecondary)
+        PotsyOptionRow(
+            options = SettingsUiState.AUTO_DELETE_OPTIONS.map { if (it == 0) "Никогда" else "$it дн." },
+            selectedIndex = SettingsUiState.AUTO_DELETE_OPTIONS.indexOf(state.privacy.autoDeleteAudioDays).coerceAtLeast(1),
+            onSelect = vm::setAutoDeleteByIndex,
+            accent = colors.neonMint,
         )
-        PotsyButton(text = "+ Добавить MCP-сервер", onClick = vm::startAddMcp, accent = colors.neonViolet, filled = true)
-
-        state.mcpDraft?.let { draft -> McpDraftCard(draft = draft, vm = vm) }
-
-        if (state.mcpServers.isEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(text = "MCP-серверы не настроены. Добавьте сервер, чтобы расширить инструменты агента.", style = typography.bodyMedium, color = colors.textSecondary)
-            }
-        }
-        state.mcpServers.forEach { server ->
-            McpServerCard(server = server, status = state.mcpStatus[server.id], vm = vm)
-        }
-
-        PotsySectionHeader(
-            title = "Сетевой лог",
-            subtitle = "${state.networkLog.size} записей · что и куда уходило",
+        PotsySwitchRow(
+            title = "Оптимизация батареи",
+            subtitle = "Исключить из оптимизации для фоновой записи и BLE",
+            checked = state.privacy.batteryOptimizationExempt,
+            onCheckedChange = vm::setBatteryOptimizationExempt,
             accent = colors.neonAmber,
         )
-        GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonAmber, colors.glassStroke)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "ИСХОДЯЩИЕ ЗАПРОСЫ", style = typography.monoMicro, color = colors.neonAmber, modifier = Modifier.weight(1f))
-                PotsyButton(text = "Очистить", onClick = vm::clearNetworkLog, accent = colors.danger, enabled = state.networkLog.isNotEmpty())
-            }
-            if (state.networkLog.isEmpty()) {
-                Text(text = "Сетевой лог пуст.", style = typography.bodyMedium, color = colors.textSecondary)
-            }
-            state.networkLog.take(12).forEach { entry ->
-                Column(Modifier.padding(vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(text = entry.host, style = typography.monoSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                        if (entry.blockedByAirGap) PotsyBadge(text = "ЗАБЛОКИРОВАН AIR-GAP", color = colors.danger)
-                        Text(text = Formatters.formatDate(entry.timestamp), style = typography.monoMicro, color = colors.textMuted)
-                    }
-                    Text(
-                        text = "${entry.method} ${entry.path} · ${entry.provider} · ${entry.purpose}",
-                        style = typography.monoMicro,
-                        color = colors.textSecondary,
-                    )
-                }
-            }
+        PotsySwitchRow(
+            title = "Разрешить облачный fallback",
+            subtitle = "Если задан профиль с облаком",
+            checked = state.privacy.allowCloudFallback,
+            onCheckedChange = vm::setAllowCloudFallback,
+            accent = colors.neonCyan,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text =
+                "Политика: ${state.routingPolicy.profile.label} · allowCloud=${state.routingPolicy.allowCloud} · " +
+                    "fallback=${state.routingPolicy.fallbackToCloud} · провайдер=${state.routingPolicy.cloudProviderId ?: "—"}",
+            style = typography.monoMicro,
+            color = colors.textSecondary,
+        )
+    }
+}
+
+@Composable
+private fun PermissionCard(
+    category: ToolCategory,
+    level: PermissionLevel,
+    onSelect: (Int) -> Unit,
+) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColors = listOf(colors.neonCyan, colors.neonViolet),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = category.label, style = typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            PotsyBadge(text = level.label, color = levelColor(level, colors))
         }
+        PotsyOptionRow(
+            options = SettingsUiState.LEVELS.map { it.shortLabel() },
+            selectedIndex = SettingsUiState.LEVELS.indexOf(level),
+            onSelect = onSelect,
+            accent = levelColor(level, colors),
+        )
+    }
+}
+
+@Composable
+private fun NetworkLogToolbar(state: SettingsUiState, vm: SettingsViewModel) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonAmber, colors.glassStroke)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "ИСХОДЯЩИЕ ЗАПРОСЫ", style = typography.monoMicro, color = colors.neonAmber, modifier = Modifier.weight(1f))
+            PotsyButton(text = "Очистить", onClick = vm::clearNetworkLog, accent = colors.danger, enabled = state.networkLog.isNotEmpty())
+        }
+        if (state.networkLog.isEmpty()) {
+            Text(text = "Сетевой лог пуст.", style = typography.bodyMedium, color = colors.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun NetworkLogCard(entry: NetworkLogEntry) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    GlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColors = listOf(colors.neonAmber.copy(alpha = 0.6f), colors.glassStroke),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = entry.host, style = typography.monoSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            if (entry.blockedByAirGap) PotsyBadge(text = "ЗАБЛОКИРОВАН AIR-GAP", color = colors.danger)
+            Text(text = Formatters.formatDate(entry.timestamp), style = typography.monoMicro, color = colors.textMuted)
+        }
+        Text(
+            text = "${entry.method} ${entry.path} · ${entry.provider} · ${entry.purpose}",
+            style = typography.monoMicro,
+            color = colors.textSecondary,
+        )
     }
 }
 
@@ -315,3 +381,12 @@ private fun levelColor(
     PermissionLevel.ASK -> colors.neonAmber
     PermissionLevel.AUTO -> colors.neonMint
 }
+
+/** Короткие подписи чипов: все 4 уровня помещаются в строку карточки без горизонтального скролла. */
+private fun PermissionLevel.shortLabel(): String =
+    when (this) {
+        PermissionLevel.OFF -> "Выкл"
+        PermissionLevel.AUTO_READ -> "Авто (чтение)"
+        PermissionLevel.ASK -> "Спрашивать"
+        PermissionLevel.AUTO -> "Авто"
+    }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -344,7 +345,9 @@ fun SpatialShell(repos: PotsyRepositories) {
                 enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.92f),
                 exit = fadeOut(tween(160)) + scaleOut(tween(180), targetScale = 0.94f),
             ) {
-                Box(Modifier.fillMaxSize().background(colors.voidBlack.copy(alpha = 0.98f))) {
+                // Overlay-экраны рисуются поверх всего, включая HUD: отступаем системные бары,
+                // иначе заголовок и кнопка «← Назад» уходят под строку статуса (её тапы перехватывает статус-бар).
+                Box(Modifier.fillMaxSize().background(colors.voidBlack.copy(alpha = 0.98f)).systemBarsPadding()) {
                     when (val current = overlay) {
                         is ShellOverlay.Digest ->
                             DailyDigestScreen(
