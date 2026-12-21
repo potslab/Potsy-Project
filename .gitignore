@@ -1,0 +1,27 @@
+# Gradle / Android
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+android/captures/
+*.iml
+*.apk
+*.aab
+!release/**/*.apk
+
+# ESP-IDF / PlatformIO
+firmware/**/.pio/
+firmware/**/build/
+firmware/**/managed_components/
+firmware/**/sdkconfig
+firmware/**/sdkconfig.old
+firmware/**/dependencies.lock
+firmware/**/.idf_size.json
+
+# Python / tools
+__pycache__/
+*.pyc
+.venv/
+*.log
+*.bin
+!release/**/*.bin
