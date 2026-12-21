@@ -1,0 +1,115 @@
+package com.potslab.potsy.feature.telephony
+
+import com.google.common.truth.Truth.assertThat
+import com.potslab.potsy.core.common.AppDispatchers
+import com.potslab.potsy.core.common.FixedClockProvider
+import com.potslab.potsy.core.mock.fixtures.MockFixtures
+import com.potslab.potsy.core.mock.repositories.MockTelephonyRepository
+import com.potslab.potsy.core.mock.telephony.MockTelephonyGateway
+import com.potslab.potsy.core.model.CallMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TelephonyViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val clock = FixedClockProvider(MockFixtures.BASE_EPOCH_MS)
+    private lateinit var gateway: MockTelephonyGateway
+    private lateinit var repository: MockTelephonyRepository
+    private lateinit var viewModel: TelephonyViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        gateway = MockTelephonyGateway(clock, AppDispatchers)
+        repository = MockTelephonyRepository(gateway, AppDispatchers, clock)
+        viewModel = TelephonyViewModel(repository, gateway)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun scheduleCallAddsToScheduleAndCancelRemoves() = runTest {
+        advanceUntilIdle()
+        val initial = viewModel.uiState.value.schedules.size
+
+        viewModel.updateScheduleContact("Мария, «Пряный»")
+        viewModel.updateSchedulePhone("+7 (495) 120-20-20")
+        viewModel.updateScheduleGoal("Подтвердить столик на 20:00")
+        viewModel.setScheduleWhenByIndex(2)
+        viewModel.setScheduleRepeatByIndex(0)
+        viewModel.setScheduleLimitByIndex(1)
+        viewModel.createSchedule()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.schedules).hasSize(initial + 1)
+        val created = state.schedules.first { it.goal == "Подтвердить столик на 20:00" }
+        assertThat(created.contactName).isEqualTo("Мария, «Пряный»")
+        assertThat(created.repeatRule).isNull()
+        assertThat(state.scheduleContact).isEmpty()
+
+        viewModel.cancelSchedule(created.id)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.schedules.none { it.id == created.id }).isTrue()
+    }
+
+    @Test
+    fun prepareThenConfirmStartsOutgoingAiCall() = runTest {
+        advanceUntilIdle()
+        viewModel.updateDraftName("Мария, «Пряный»")
+        viewModel.updateDraftPhone("+7 (495) 120-20-20")
+        viewModel.updateDraftGoal("Забронировать столик")
+        viewModel.prepareCall()
+        advanceUntilIdle()
+
+        val preview = viewModel.uiState.value.outgoingPreview
+        assertThat(preview).isNotNull()
+        assertThat(preview!!.party.name).isEqualTo("Мария, «Пряный»")
+
+        viewModel.confirmCall()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.outgoingPreview).isNull()
+        assertThat(viewModel.uiState.value.active).isNotNull()
+        assertThat(viewModel.uiState.value.draftContactName).isEmpty()
+    }
+
+    @Test
+    fun busyAutoAnswerPersistsGreeting() = runTest {
+        advanceUntilIdle()
+        viewModel.updateGreeting("Здравствуйте! Это цифровой ассистент Алексея.")
+        viewModel.setBusy(true)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.busyEnabled).isTrue()
+        assertThat(viewModel.uiState.value.secretary.busyAutoAnswerEnabled).isTrue()
+        assertThat(viewModel.uiState.value.secretary.greetingTemplate).contains("цифровой ассистент")
+    }
+
+    @Test
+    fun modeSelectionAndContactSearchUpdateState() = runTest {
+        advanceUntilIdle()
+        viewModel.selectMode(CallMode.SIM_SCREENING)
+        assertThat(viewModel.uiState.value.selectedMode).isEqualTo(CallMode.SIM_SCREENING)
+
+        viewModel.updateContactQuery("Мария")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.filteringContacts.any { it.name.contains("Мария") }).isTrue()
+
+        viewModel.simulateIncomingCall()
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertThat(state.incoming != null || state.active != null).isTrue()
+    }
+}

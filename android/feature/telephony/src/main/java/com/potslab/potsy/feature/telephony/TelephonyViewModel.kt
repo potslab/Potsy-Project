@@ -1,0 +1,374 @@
+package com.potslab.potsy.feature.telephony
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.potslab.potsy.core.common.AppResult
+import com.potslab.potsy.core.contracts.TelephonyGateway
+import com.potslab.potsy.core.contracts.TelephonyRepository
+import com.potslab.potsy.core.model.CallDraft
+import com.potslab.potsy.core.model.CallLogEntry
+import com.potslab.potsy.core.model.CallMode
+import com.potslab.potsy.core.model.CallParty
+import com.potslab.potsy.core.model.CallSession
+import com.potslab.potsy.core.model.CallState
+import com.potslab.potsy.core.model.CallTranscriptEntry
+import com.potslab.potsy.core.model.Contact
+import com.potslab.potsy.core.model.ScheduledCall
+import com.potslab.potsy.core.model.ScreeningDecision
+import com.potslab.potsy.core.model.SecretarySettings
+import com.potslab.potsy.core.model.TelephonyRoleState
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Состояние телефонии: режимы A/B/C, звонок, транскрипт, секретарь, журнал, расписание. */
+data class TelephonyUiState(
+    val subTab: Int = 0,
+    val roleState: TelephonyRoleState = TelephonyRoleState(),
+    val incoming: CallSession? = null,
+    val active: CallSession? = null,
+    val transcript: List<CallTranscriptEntry> = emptyList(),
+    val callLog: List<CallLogEntry> = emptyList(),
+    val schedules: List<ScheduledCall> = emptyList(),
+    val secretary: SecretarySettings = SecretarySettings(),
+    val contacts: List<Contact> = emptyList(),
+    val filteringContacts: List<Contact> = emptyList(),
+    val screening: ScreeningDecision? = null,
+    val selectedMode: CallMode = CallMode.SIP_VOIP,
+    val sipHost: String = "sip.potsy.local",
+    val sipUser: String = "alexey",
+    val sipPassword: String = "",
+    val ttsVoice: String = "ru_irina_medium",
+    val sttVariant: String = "gigaam-v4-ctc-int8",
+    val simRestrictionsAck: Boolean = false,
+    val busyEnabled: Boolean = false,
+    val greetingDraft: String = "",
+    val contactQuery: String = "",
+    val draftContactName: String = "",
+    val draftPhone: String = "",
+    val draftGoal: String = "Уточнить время и детали",
+    val outgoingPreview: CallSession? = null,
+    val scheduleContact: String = "",
+    val schedulePhone: String = "",
+    val scheduleGoal: String = "",
+    val scheduleWhenIndex: Int = 2,
+    val scheduleRepeatIndex: Int = 0,
+    val scheduleLimitIndex: Int = 1,
+    val message: String? = null,
+) {
+    companion object {
+        val SUB_TABS = listOf("Режимы", "Журнал", "Расписание")
+        val TTS_VOICES = listOf("ru_irina_medium", "ru_dmitry_medium", "ru_openvoice_high", "cloud:alloy")
+        val STT_VARIANTS = listOf("gigaam-v4-ctc-int8", "gigaam-v4-rnnt-int8", "gigaam-v4-multilingual-v2")
+        val WHEN_OPTIONS = listOf("15 мин", "30 мин", "1 час", "2 часа", "Завтра 10:00")
+        val WHEN_MINUTES = listOf(15L, 30L, 60L, 120L, 24L * 60L)
+        val REPEAT_OPTIONS = listOf("Один раз", "Ежедневно", "По будням", "Еженедельно")
+        val REPEAT_RULES = listOf<String?>(null, "daily", "weekdays", "weekly")
+        val LIMIT_OPTIONS = listOf("60 с", "120 с", "300 с")
+        val LIMIT_SECONDS = listOf(60, 120, 300)
+    }
+}
+
+/**
+ * ViewModel телефонии: режимы A (VoIP/SIP) / B (SIM CallScreening) / C (плагин),
+ * подготовка и подтверждение исходящего звонка, активный AI-звонок с перехватом,
+ * секретарь «Занят», журнал вызовов и расписание звонков.
+ */
+class TelephonyViewModel(
+    private val repository: TelephonyRepository,
+    private val gateway: TelephonyGateway,
+) : ViewModel() {
+
+    private val _ui = MutableStateFlow(TelephonyUiState())
+    val uiState: StateFlow<TelephonyUiState> = _ui.asStateFlow()
+    private val counter = AtomicInteger(0)
+
+    init {
+        viewModelScope.launch { repository.roleState.collect { s -> _ui.update { it.copy(roleState = s) } } }
+        viewModelScope.launch { repository.incomingCall.collect { c -> _ui.update { it.copy(incoming = c) } } }
+        viewModelScope.launch { repository.activeCall.collect { c -> _ui.update { it.copy(active = c) } } }
+        viewModelScope.launch { repository.transcript.collect { t -> _ui.update { it.copy(transcript = t) } } }
+        viewModelScope.launch { repository.callLog.collect { l -> _ui.update { it.copy(callLog = l) } } }
+        viewModelScope.launch { repository.schedules.collect { s -> _ui.update { it.copy(schedules = s) } } }
+        viewModelScope.launch {
+            repository.secretary.collect { s ->
+                _ui.update { state ->
+                    state.copy(
+                        secretary = s,
+                        busyEnabled = s.busyAutoAnswerEnabled,
+                        greetingDraft = if (state.greetingDraft.isBlank()) s.greetingTemplate else state.greetingDraft,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch { repository.contacts.collect { c -> _ui.update { it.copy(contacts = c, filteringContacts = if (it.contactQuery.isBlank()) c else it.filteringContacts) } } }
+        viewModelScope.launch { repository.screeningDecision.collect { d -> _ui.update { it.copy(screening = d) } } }
+    }
+
+    fun setSubTab(index: Int) {
+        _ui.update { it.copy(subTab = index.coerceIn(0, TelephonyUiState.SUB_TABS.lastIndex)) }
+    }
+
+    fun selectMode(mode: CallMode) {
+        _ui.update { it.copy(selectedMode = mode, message = "Режим телефонии: ${mode.label}") }
+    }
+
+    fun selectModeByIndex(index: Int) {
+        CallMode.entries.getOrNull(index)?.let(::selectMode)
+    }
+
+    fun updateSipHost(value: String) = _ui.update { it.copy(sipHost = value) }
+    fun updateSipUser(value: String) = _ui.update { it.copy(sipUser = value) }
+    fun updateSipPassword(value: String) = _ui.update { it.copy(sipPassword = value) }
+
+    fun setTtsVoiceByIndex(index: Int) {
+        TelephonyUiState.TTS_VOICES.getOrNull(index)?.let { voice -> _ui.update { it.copy(ttsVoice = voice) } }
+    }
+
+    fun setSttVariantByIndex(index: Int) {
+        TelephonyUiState.STT_VARIANTS.getOrNull(index)?.let { variant -> _ui.update { it.copy(sttVariant = variant) } }
+    }
+
+    fun setSimRestrictionsAck(ack: Boolean) {
+        _ui.update { it.copy(simRestrictionsAck = ack) }
+    }
+
+    fun updateGreeting(value: String) {
+        _ui.update { it.copy(greetingDraft = value) }
+    }
+
+    fun setBusy(enabled: Boolean) {
+        val greeting = _ui.value.greetingDraft.ifBlank { _ui.value.secretary.greetingTemplate }
+        _ui.update { it.copy(busyEnabled = enabled, message = if (enabled) "Секретарь принимает звонки" else "Автоприём выключен") }
+        viewModelScope.launch { repository.setBusyAutoAnswer(enabled, greeting) }
+    }
+
+    fun saveGreeting() {
+        val greeting = _ui.value.greetingDraft.trim()
+        if (greeting.isEmpty()) {
+            _ui.update { it.copy(message = "Приветствие не может быть пустым") }
+            return
+        }
+        viewModelScope.launch {
+            repository.setBusyAutoAnswer(_ui.value.busyEnabled, greeting)
+            _ui.update { it.copy(message = "Приветствие сохранено") }
+        }
+    }
+
+    // ---------- Исходящий звонок ----------
+
+    fun updateContactQuery(value: String) {
+        _ui.update { it.copy(contactQuery = value, filteringContacts = if (value.isBlank()) it.contacts else it.filteringContacts) }
+        viewModelScope.launch {
+            val found = repository.searchContacts(value)
+            _ui.update { it.copy(filteringContacts = found) }
+        }
+    }
+
+    fun pickContact(contact: Contact) {
+        _ui.update { it.copy(draftContactName = contact.name, draftPhone = contact.phoneNumber, contactQuery = "") }
+    }
+
+    fun updateDraftName(value: String) = _ui.update { it.copy(draftContactName = value) }
+    fun updateDraftPhone(value: String) = _ui.update { it.copy(draftPhone = value) }
+    fun updateDraftGoal(value: String) = _ui.update { it.copy(draftGoal = value) }
+
+    fun prepareCall() {
+        val state = _ui.value
+        val name = state.draftContactName.trim()
+        val goal = state.draftGoal.trim()
+        if (name.isEmpty()) {
+            _ui.update { it.copy(message = "Укажите контакт или имя для звонка") }
+            return
+        }
+        if (goal.isEmpty()) {
+            _ui.update { it.copy(message = "Укажите цель звонка — агент будет следовать ей") }
+            return
+        }
+        val draft =
+            CallDraft(
+                id = "draft_${counter.incrementAndGet()}",
+                contactName = name,
+                phoneNumber = state.draftPhone.trim().ifEmpty { null },
+                goal = goal,
+                scheduledAt = null,
+            )
+        viewModelScope.launch {
+            when (val result = repository.prepareCall(draft)) {
+                is AppResult.Success ->
+                    _ui.update {
+                        it.copy(
+                            outgoingPreview = result.value,
+                            message = "Предпросмотр звонка готов: ${result.value.party.name}",
+                        )
+                    }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun cancelPreview() {
+        _ui.update { it.copy(outgoingPreview = null, message = null) }
+    }
+
+    fun confirmCall() {
+        val preview = _ui.value.outgoingPreview ?: return
+        viewModelScope.launch {
+            when (val result = repository.confirmCall(preview.id)) {
+                is AppResult.Success ->
+                    _ui.update {
+                        it.copy(
+                            outgoingPreview = null,
+                            active = result.value,
+                            draftContactName = "",
+                            draftPhone = "",
+                            message = "Звонок агенту поручен: ${result.value.party.name}",
+                        )
+                    }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun endCall() {
+        viewModelScope.launch {
+            when (val result = repository.endCall()) {
+                is AppResult.Success -> _ui.update { it.copy(message = "Звонок завершён") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun intercept() {
+        viewModelScope.launch {
+            when (val result = repository.intercept()) {
+                is AppResult.Success -> _ui.update { it.copy(message = "Вы перехватили звонок") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun toggleHandsfree() {
+        val enabled = !(_ui.value.active?.handsfree ?: false)
+        viewModelScope.launch {
+            when (val result = repository.setHandsfree(enabled)) {
+                is AppResult.Success -> _ui.update { it.copy(message = if (enabled) "Handsfree (ESP32) включён" else "Handsfree выключен") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun answerIncoming() {
+        val id = _ui.value.incoming?.id ?: return
+        viewModelScope.launch {
+            when (val result = repository.answerIncoming(id)) {
+                is AppResult.Success -> _ui.update { it.copy(message = "Входящий звонок принят") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun declineIncoming() {
+        val id = _ui.value.incoming?.id ?: return
+        viewModelScope.launch {
+            when (val result = repository.declineIncoming(id)) {
+                is AppResult.Success -> _ui.update { it.copy(message = "Входящий звонок отклонён") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun simulateIncomingCall() {
+        viewModelScope.launch {
+            val call = gateway.simulateIncomingCall(CallParty("Курьер (доставка)", "+7 (926) 000-11-22", "c_2"), CallMode.SIM_SCREENING)
+            _ui.update { it.copy(message = if (call != null) "Входящий звонок: ${call.party.name}" else "Не удалось смоделировать звонок") }
+        }
+    }
+
+    fun reuseLogEntry(entry: CallLogEntry) {
+        _ui.update {
+            it.copy(
+                draftContactName = entry.party.name,
+                draftPhone = entry.party.number.orEmpty(),
+                subTab = 0,
+                message = "Черновик из журнала: ${entry.party.name}",
+            )
+        }
+    }
+
+    // ---------- Расписание ----------
+
+    fun updateScheduleContact(value: String) = _ui.update { it.copy(scheduleContact = value) }
+    fun updateSchedulePhone(value: String) = _ui.update { it.copy(schedulePhone = value) }
+    fun updateScheduleGoal(value: String) = _ui.update { it.copy(scheduleGoal = value) }
+    fun setScheduleWhenByIndex(index: Int) {
+        TelephonyUiState.WHEN_OPTIONS.getOrNull(index)?.let { _ui.update { state -> state.copy(scheduleWhenIndex = index) } }
+    }
+    fun setScheduleRepeatByIndex(index: Int) {
+        TelephonyUiState.REPEAT_OPTIONS.getOrNull(index)?.let { _ui.update { state -> state.copy(scheduleRepeatIndex = index) } }
+    }
+    fun setScheduleLimitByIndex(index: Int) {
+        TelephonyUiState.LIMIT_OPTIONS.getOrNull(index)?.let { _ui.update { state -> state.copy(scheduleLimitIndex = index) } }
+    }
+
+    fun pickScheduleContact(contact: Contact) {
+        _ui.update { it.copy(scheduleContact = contact.name, schedulePhone = contact.phoneNumber) }
+    }
+
+    fun createSchedule() {
+        val state = _ui.value
+        val contact = state.scheduleContact.trim()
+        val goal = state.scheduleGoal.trim()
+        if (contact.isEmpty()) {
+            _ui.update { it.copy(message = "Укажите, кому звонить") }
+            return
+        }
+        if (goal.isEmpty()) {
+            _ui.update { it.copy(message = "Укажите цель звонка") }
+            return
+        }
+        val request =
+            ScheduledCall(
+                id = "sched_${counter.incrementAndGet()}",
+                contactName = contact,
+                phoneNumber = state.schedulePhone.trim().ifEmpty { null },
+                goal = goal,
+                scheduledAt = System.currentTimeMillis() + TelephonyUiState.WHEN_MINUTES[state.scheduleWhenIndex] * 60_000L,
+                repeatRule = TelephonyUiState.REPEAT_RULES[state.scheduleRepeatIndex],
+                enabled = true,
+                mode = state.selectedMode,
+            )
+        viewModelScope.launch {
+            when (val result = repository.scheduleCall(request)) {
+                is AppResult.Success ->
+                    _ui.update {
+                        it.copy(
+                            scheduleContact = "",
+                            schedulePhone = "",
+                            scheduleGoal = "",
+                            message = "Звонок запланирован: ${result.value.contactName} (${TelephonyUiState.WHEN_OPTIONS[state.scheduleWhenIndex]})",
+                        )
+                    }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun cancelSchedule(id: String) {
+        viewModelScope.launch {
+            when (val result = repository.cancelScheduledCall(id)) {
+                is AppResult.Success -> _ui.update { it.copy(message = "Расписание отменено: $id") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun clearMessage() {
+        _ui.update { it.copy(message = null) }
+    }
+
+    internal fun isCallActive(): Boolean = _ui.value.active?.state != null && _ui.value.active?.state != CallState.ENDED
+}
