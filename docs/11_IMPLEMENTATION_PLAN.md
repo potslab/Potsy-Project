@@ -1,6 +1,6 @@
 # 11 — План реализации и статус
 
-Обновляется Archi по мере выполнения. Доска Kanban: `potsy`
+Обновляется Archi по мере выполнения. Текущее состояние и точка продолжения: [`docs/STATUS.md`](STATUS.md). Доска Kanban: `potsy`
 (`hermes kanban --board potsy list`).
 
 ## Цели поставки
