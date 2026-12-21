@@ -26,6 +26,8 @@ set(HG_CORE_SOURCES
     src/potsy/glue.cpp
     src/potsy/rain.cpp
     src/protocol.cpp
+    src/potsy_link.cpp
+    src/potsy_app.cpp
     src/qr.cpp
     src/setup.cpp
     src/tones.cpp
