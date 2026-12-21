@@ -97,8 +97,8 @@ fun PotsyParticleAvatar(
   (инерция от drag), depth-sorting по z (частицы рисуются в Canvas через
   `drawCircle`/`drawPoints`; при производительности — батчи `drawPoints`).
 - Depth-of-field: дальние частицы меньше и прозрачнее; свечение — AGSL `RuntimeShader`
-  (`RenderEffect.createRuntimeShaderEffect` на Android 12+) с радиальным glow + additive
-  blend; фолбэк на Android 10–11 — полупрозрачные большие круги/радиальные градиенты.
+  (`RenderEffect.createRuntimeShaderEffect` на Android 13+, API 33) с радиальным glow + additive
+  blend; фолбэк на Android 10–12 (API 26–32) — полупрозрачные большие круги/радиальные градиенты.
 - Audio reactivity: `AudioLevel(rms, low, mid, high)` из `AudioLevelBus` или симулятора
   (плавный шум + синусоиды, обновление ≤ 30 Гц); влияет на радиус/скорость/цветовой сдвиг.
 - Интерактивность: касание/drag — частицы слегка отталкиваются/поворачивают сцену по инерции;
