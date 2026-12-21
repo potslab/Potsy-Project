@@ -21,7 +21,7 @@ data class PotsyTypography(
     val monoFamily: FontFamily = FontFamily.Monospace,
     val displayLarge: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 34.sp,
             lineHeight = 40.sp,
@@ -29,7 +29,7 @@ data class PotsyTypography(
         ),
     val headlineMedium: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 24.sp,
             lineHeight = 30.sp,
@@ -37,7 +37,7 @@ data class PotsyTypography(
         ),
     val titleMedium: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
             lineHeight = 24.sp,
@@ -45,7 +45,7 @@ data class PotsyTypography(
         ),
     val bodyLarge: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 16.sp,
             lineHeight = 22.sp,
@@ -53,7 +53,7 @@ data class PotsyTypography(
         ),
     val bodyMedium: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 14.sp,
             lineHeight = 19.sp,
@@ -61,7 +61,7 @@ data class PotsyTypography(
         ),
     val labelLarge: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 13.sp,
             lineHeight = 18.sp,
@@ -69,7 +69,7 @@ data class PotsyTypography(
         ),
     val monoSmall: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.Monospace,
+            fontFamily = monoFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 12.sp,
             lineHeight = 17.sp,
@@ -77,7 +77,7 @@ data class PotsyTypography(
         ),
     val monoMicro: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.Monospace,
+            fontFamily = monoFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 10.sp,
             lineHeight = 14.sp,
@@ -85,7 +85,7 @@ data class PotsyTypography(
         ),
     val hudLabel: TextStyle =
         TextStyle(
-            fontFamily = FontFamily.SansSerif,
+            fontFamily = fontFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.sp,
             lineHeight = 14.sp,

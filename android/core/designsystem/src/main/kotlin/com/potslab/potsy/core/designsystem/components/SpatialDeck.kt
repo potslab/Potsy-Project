@@ -2,8 +2,10 @@ package com.potslab.potsy.core.designsystem.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -14,8 +16,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
@@ -23,6 +27,7 @@ import com.potslab.potsy.core.designsystem.avatar.MiniParticleAvatar
 import com.potslab.potsy.core.designsystem.avatar.ParticleBudget
 import com.potslab.potsy.core.designsystem.avatar.PotsyParticleAvatar
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
+import com.potslab.potsy.core.designsystem.theme.PotsyColors
 import com.potslab.potsy.core.designsystem.theme.isSystemReducedMotion
 import com.potslab.potsy.core.model.AudioLevel
 import com.potslab.potsy.core.model.AvatarState
@@ -41,6 +46,24 @@ class SpatialDeckScope(
 
     /** Параллакс контента: смещение в долях ширины (0 на текущей странице). */
     val parallax: Float get() = -pageOffset * 0.3f
+}
+
+/**
+ * Акцент фона с морфингом между текущей страницей и соседней по смещению
+ * `currentPageOffsetFraction` ∈ [−0.5, 0.5]: на остановленной странице — ровно
+ * акцент пространства, на середине свайпа — смесь двух соседей.
+ */
+internal fun blendedSpaceAccent(
+    spaces: List<PotsySpace>,
+    colors: PotsyColors,
+    page: Int,
+    offsetFraction: Float,
+): Color {
+    val current = spaces.getOrNull(page)?.let(colors::spaceAccent) ?: return colors.neonCyan
+    val neighborIndex = if (offsetFraction > 0f) page + 1 else page - 1
+    val neighbor = spaces.getOrNull(neighborIndex)?.let(colors::spaceAccent) ?: return current
+    val blend = abs(offsetFraction).coerceIn(0f, 0.5f)
+    return lerp(current, neighbor, blend)
 }
 
 /**
@@ -100,11 +123,17 @@ fun SpatialDeck(
         }
     }
 
-    val deckProgress = pagerState.currentPage + pagerState.currentPageOffsetFraction
+    val pageOffsetFraction = pagerState.currentPageOffsetFraction
+    val backgroundAccent =
+        blendedSpaceAccent(
+            spaces = safeSpaces,
+            colors = colors,
+            page = pagerState.currentPage,
+            offsetFraction = pageOffsetFraction,
+        )
     val coreIndex = safeSpaces.indexOf(PotsySpace.CORE).coerceAtLeast(0)
     val coreOffset =
-        ((pagerState.currentPage - coreIndex) + pagerState.currentPageOffsetFraction)
-            .coerceIn(-1f, 1f)
+        ((pagerState.currentPage - coreIndex) + pageOffsetFraction).coerceIn(-1f, 1f)
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val localDensity = LocalDensity.current
@@ -112,11 +141,15 @@ fun SpatialDeck(
         val maxH = maxHeight
         val heroSize = min(maxW * 0.74f, 280.dp)
         val miniSize = 56.dp
+        // HUD внутри сам держит statusBars inset — мини-аватар стартует под ним.
+        val statusTopPx = WindowInsets.statusBars.getTop(localDensity)
 
         PotsyBackground(
             modifier = Modifier.fillMaxSize(),
-            spaceProgress = deckProgress,
-            accent = colors.spaceAccent(latestSpace),
+            // Смещение только текущей страницы (−1..1), а не суммарный индекс:
+            // параллакс ограничен ±0.3w и акцент не уезжает за экран.
+            spaceProgress = pageOffsetFraction,
+            accent = backgroundAccent,
         ) {}
 
         HorizontalPager(
@@ -154,7 +187,7 @@ fun SpatialDeck(
                 val heroCenterX = with(localDensity) { (maxW / 2).toPx() }
                 val heroCenterY = with(localDensity) { (maxH * 0.30f).toPx() }
                 val miniCenterX = with(localDensity) { (maxW - 44.dp).toPx() }
-                val miniCenterY = with(localDensity) { 86.dp.toPx() }
+                val miniCenterY = statusTopPx + with(localDensity) { 86.dp.toPx() }
                 val tx = (heroCenterX + (miniCenterX - heroCenterX) * p) - heroPx * 0.5f
                 val ty = (heroCenterY + (miniCenterY - heroCenterY) * p) - heroPx * 0.5f
                 val scale = 1f + (miniPx / heroPx - 1f) * p
@@ -180,7 +213,7 @@ fun SpatialDeck(
                 val p = abs(coreOffset).coerceIn(0f, 1f)
                 val miniPx = with(localDensity) { miniSize.toPx() }
                 val miniCenterX = with(localDensity) { (maxW - 44.dp).toPx() }
-                val miniCenterY = with(localDensity) { 86.dp.toPx() }
+                val miniCenterY = statusTopPx + with(localDensity) { 86.dp.toPx() }
                 MiniParticleAvatar(
                     state = avatarState,
                     modifier =

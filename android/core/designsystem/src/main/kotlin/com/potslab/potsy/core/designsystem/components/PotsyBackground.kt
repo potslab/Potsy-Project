@@ -25,7 +25,8 @@ import kotlin.math.sin
 
 /**
  * Фон VoidBlack + мягкие неоновые пятна и тонкая сетка (docs/02 §5).
- * [spaceProgress] — позиция в Spatial Deck (параллакс 0.3), [accent] — акцент
+ * [spaceProgress] — смещение текущей страницы Spatial Deck в единицах страницы
+ * (−1..1; больше не нужно, см. [backgroundParallax]), [accent] — акцент
  * текущего пространства. При Reduced Motion дыхание отключено.
  */
 @Composable
@@ -63,7 +64,7 @@ fun PotsyBackground(
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
             val drift = phase * 2f * PI.toFloat()
-            val parallax = -spaceProgress * w * 0.3f
+            val parallax = backgroundParallax(spaceProgress, w)
 
             // Три мягких неоновых пятна: бирюза сверху, фиолет справа, маджента снизу.
             drawBlob(
@@ -115,6 +116,13 @@ fun PotsyBackground(
         content()
     }
 }
+
+/**
+ * Параллакс фона: не более ±0.3 ширины от смещения в одну страницу (docs/02 §6).
+ * Без ограничения акцентное пятно уезжает за экран на дальних пространствах.
+ */
+internal fun backgroundParallax(spaceProgress: Float, width: Float): Float =
+    -spaceProgress.coerceIn(-1f, 1f) * width * 0.3f
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBlob(
     center: Offset,

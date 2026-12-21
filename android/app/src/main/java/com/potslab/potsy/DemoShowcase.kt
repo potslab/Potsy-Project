@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -178,7 +182,10 @@ fun DemoShowcase(reduced: Boolean, onReducedChange: (Boolean) -> Unit) {
         MorphingCommandDock(
             currentSpace = currentSpace,
             onSpaceSelected = { currentSpace = it },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
+            modifier =
+                Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 24.dp),
             pttActive = pttActive,
             onPttPress = {
                 pttActive = true
@@ -200,7 +207,10 @@ fun DemoShowcase(reduced: Boolean, onReducedChange: (Boolean) -> Unit) {
             text = "K2 · ${currentSpace.label}",
             style = LocalPotsyTypography.current.monoMicro,
             color = colors.textMuted,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 6.dp),
+            modifier =
+                Modifier.align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, bottom = 6.dp),
         )
     }
 }
@@ -211,6 +221,7 @@ private fun PageColumn(content: @Composable () -> Unit) {
     Column(
         modifier =
             Modifier.fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .verticalScroll(scroll)
                 .padding(top = 84.dp, start = 16.dp, end = 16.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -234,8 +245,9 @@ private fun CoreDemoPage(
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PageColumn {
-        // Место под hero-аватар (центр ~30% высоты, размер до 280dp).
-        Spacer(Modifier.height(270.dp))
+        // Место под hero-аватар: центр 0.30·H, бокс 280dp (низ ~0.30·H + 140dp),
+        // плюс statusBars inset и 84dp шапки — отступ согласован с bounds hero.
+        Spacer(Modifier.height(340.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -296,8 +308,11 @@ private fun CoreDemoPage(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            val tier = ParticleBudget.detectTier()
             Text(
-                text = "Бюджет частиц: до ${ParticleBudget.MAX_PARTICLES} (High ${ParticleBudget.auto()})",
+                text =
+                    "Бюджет частиц: тир ${tier.name} → ${ParticleBudget.budgetFor(tier)} " +
+                        "(макс ${ParticleBudget.MAX_PARTICLES})",
                 style = typography.monoMicro,
                 color = colors.textMuted,
             )

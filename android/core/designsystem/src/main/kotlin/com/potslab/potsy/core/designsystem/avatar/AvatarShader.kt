@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 
 /**
  * AGSL-шейдер мягкого свечения облака частиц (docs/02 §3.2).
- * Применяется на Android 12+ через `RenderEffect.createRuntimeShaderEffect(shader, "content")`
- * к слою Canvas; на API 26–30 используется полупрозрачный радиальный градиент-фолбэк.
+ * Применяется на Android 13+ (API 33, `RuntimeShader`/`createRuntimeShaderEffect`)
+ * к слою Canvas; на API 26–32 используется полупрозрачный радиальный градиент-фолбэк.
  */
 object AvatarShader {
     const val UNIFORM_CONTENT = "content"
@@ -56,8 +56,8 @@ object AvatarShader {
 }
 
 /**
- * Обёртка над [RuntimeShader] + [RenderEffect] (API 31+). Возвращает null на
- * Android 10–11 и при любой ошибке компиляции шейдера — вызывающий код рисует
+ * Обёртка над [RuntimeShader] + [RenderEffect] (API 33+). Возвращает null на
+ * Android 10–12 и при любой ошибке компиляции шейдера — вызывающий код рисует
  * градиентный фолбэк.
  */
 internal class AvatarGlowEffect private constructor(
@@ -78,7 +78,8 @@ internal class AvatarGlowEffect private constructor(
 
     companion object {
         fun createOrNull(): AvatarGlowEffect? {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+            // RuntimeShader и RenderEffect.createRuntimeShaderEffect появились в API 33.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
             return runCatching {
                 val shader = RuntimeShader(AvatarShader.AGSL)
                 val effect =

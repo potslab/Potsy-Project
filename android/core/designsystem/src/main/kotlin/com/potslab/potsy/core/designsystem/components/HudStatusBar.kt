@@ -13,11 +13,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +37,7 @@ import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyShapes
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.designsystem.theme.LocalReducedMotion
+import com.potslab.potsy.core.designsystem.theme.kineticTextStyle
 
 /** Профиль маршрутизации, отображаемый в HUD. */
 enum class HudTone(val label: String) {
@@ -73,21 +77,32 @@ fun HudStatusBar(
         }
     val linkColor = if (status.esp32Linked) colors.neonMint else colors.textMuted
 
-    val recTransition = rememberInfiniteTransition(label = "hudRec")
-    val recPulse by
-        recTransition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 900, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse,
-                ),
-            label = "recPulse",
-        )
+    // Пульс REC живёт только пока идёт запись и анимации не отключены.
+    val recPulse: Float =
+        if (status.recording && !reduced) {
+            val recTransition = rememberInfiniteTransition(label = "hudRec")
+            val pulse by
+                recTransition.animateFloat(
+                    initialValue = 0.35f,
+                    targetValue = 1f,
+                    animationSpec =
+                        infiniteRepeatable(
+                            animation = tween(durationMillis = 900, easing = LinearEasing),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                    label = "recPulse",
+                )
+            pulse
+        } else {
+            1f
+        }
 
+    // HUD сам держит safe area status bar (edge-to-edge у всех потребителей).
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = dimens.lg, vertical = dimens.sm),
+        modifier =
+            modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = dimens.lg, vertical = dimens.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.sm),
     ) {
@@ -114,7 +129,7 @@ fun HudStatusBar(
                 text =
                     "${status.esp32Name} ${status.batteryPercent}% " +
                         if (status.esp32Linked) "LINKED" else "OFFLINE",
-                style = typography.monoMicro,
+                style = kineticTextStyle(typography.monoMicro, active = status.esp32Linked, reducedMotion = reduced),
                 color = linkColor,
             )
         }
@@ -132,13 +147,11 @@ fun HudStatusBar(
                 Box(
                     Modifier.size(7.dp)
                         .clip(shapes.circle)
-                        .background(
-                            colors.neonPulseMagenta.copy(alpha = if (reduced) 1f else recPulse)
-                        )
+                        .background(colors.neonPulseMagenta.copy(alpha = recPulse))
                 )
                 Text(
                     text = "REC",
-                    style = typography.monoMicro,
+                    style = kineticTextStyle(typography.monoMicro, active = status.recording, reducedMotion = reduced),
                     color = colors.neonPulseMagenta,
                 )
             }

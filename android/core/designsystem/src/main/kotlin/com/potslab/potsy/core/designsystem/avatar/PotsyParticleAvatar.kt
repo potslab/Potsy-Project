@@ -54,8 +54,8 @@ import kotlinx.coroutines.isActive
  *   перспективную проекцию (scale = fov/(fov+z), DOF, bucket-sort по глубине);
  * - Canvas рисует частицы от дальних к ближним (`drawCircle`, цвет — градиент
  *   пары акцентов состояния по глубине/высоте частицы);
- * - на Android 12+ сверху накладывается AGSL `RuntimeShader` glow через
- *   `RenderEffect.createRuntimeShaderEffect`; на Android 10–11 — радиальный
+ * - на Android 13+ (API 33) сверху накладывается AGSL `RuntimeShader` glow через
+ *   `RenderEffect.createRuntimeShaderEffect`; на Android 10–12 — радиальный
  *   градиент-фолбэк;
  * - кадры идут через `withFrameNanos` (цель 60–120 FPS), в фоне цикл стоит,
  *   при PowerSave/заряде < 20% и Reduced Motion бюджет частиц урезается.
