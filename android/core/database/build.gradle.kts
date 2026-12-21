@@ -22,6 +22,11 @@ android {
       isIncludeAndroidResources = true
     }
   }
+
+  sourceSets {
+    // MigrationTestHelper читает экспортированные схемы из androidTest assets.
+    getByName("androidTest").assets.srcDir("$projectDir/schemas")
+  }
 }
 
 dependencies {
@@ -29,6 +34,8 @@ dependencies {
   implementation(project(":core:common"))
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
+  // Bundled SQLite (с FTS5): системный SQLite Android не содержит модуля fts5.
+  implementation(libs.androidx.sqlite.bundled)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.kotlinx.serialization.json)
   ksp(libs.androidx.room.compiler)

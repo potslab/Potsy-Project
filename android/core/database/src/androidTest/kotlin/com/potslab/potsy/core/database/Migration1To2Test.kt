@@ -1,58 +1,94 @@
 package com.potslab.potsy.core.database
 
 import androidx.room.testing.MigrationTestHelper
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Тест-шаблон миграции 1→2 (docs/01 §3.4). Запускается на устройстве/эмуляторе:
- * `./gradlew :core:database:connectedDemoDebugAndroidTest` (или debug androidTest).
+ * Тест-шаблон миграции 1→2 (docs/01 §3.4) на драйвере bundled SQLite (модуль FTS5).
+ * Запускается на устройстве/эмуляторе: `./gradlew :core:database:connectedDebugAndroidTest`.
  */
 @RunWith(AndroidJUnit4::class)
 class Migration1To2Test {
 
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
     @get:Rule
     val helper: MigrationTestHelper =
         MigrationTestHelper(
-            InstrumentationRegistry.getInstrumentation(),
-            PotsyDatabase::class.java,
+            instrumentation = instrumentation,
+            file = File(instrumentation.targetContext.cacheDir, TEST_DB),
+            driver = BundledSQLiteDriver(),
+            databaseClass = PotsyDatabase::class,
         )
 
     @Test
     fun migrate1To2_addsPinnedColumnAndKeepsFts5Tables() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.targetContext.deleteDatabase(TEST_DB)
-
-        val db: SupportSQLiteDatabase = helper.createDatabase(TEST_DB, 1)
-        db.execSQL(
-            "INSERT INTO recording_sessions(id, title, source, route, startedAt, durationMs, summary, createdAt) " +
-                "VALUES('rec_1', 'Тест', 'PHONE', 'PHONE_MIC', 1, 1000, 'Саммари', 1)"
+        val connection = helper.createDatabase(1)
+        connection.execSql(
+            "INSERT INTO recording_sessions(" +
+                "id, title, source, route, startedAt, durationMs, summary, tagsJson, waveformJson, " +
+                "speakersJson, vaultPath, stickerCount, createdAt) " +
+                "VALUES('rec_1', 'Тест', 'PHONE', 'PHONE_MIC', 1, 1000, 'Саммари', '[]', '[]', '[]', NULL, 0, 1)"
         )
-        PotsyMigrations.MIGRATION_1_2.migrate(db)
+        PotsyMigrations.MIGRATION_1_2.migrate(connection)
 
-        val columns = mutableListOf<String>()
-        db.query("PRAGMA table_info(recording_sessions)").use { cursor ->
-            val nameIndex = cursor.getColumnIndex("name")
-            while (cursor.moveToNext()) columns += cursor.getString(nameIndex)
-        }
-        assertThat(columns).contains("pinned")
-
-        val tables = mutableListOf<String>()
-        db.query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('transcript_fts','vault_fts')")
-            .use { cursor -> while (cursor.moveToNext()) tables += cursor.getString(0) }
-        assertThat(tables).containsExactly("transcript_fts", "vault_fts")
+        assertThat(connection.columnNames("recording_sessions")).contains("pinned")
+        assertThat(connection.tableNames("transcript_fts", "vault_fts"))
+            .containsExactly("transcript_fts", "vault_fts")
 
         // Данные пережили миграцию: у существующей строки pinned = 0
-        db.query("SELECT pinned FROM recording_sessions WHERE id = 'rec_1'").use { cursor ->
-            assertThat(cursor.moveToFirst()).isTrue()
-            assertThat(cursor.getInt(0)).isEqualTo(0)
+        connection.query("SELECT pinned FROM recording_sessions WHERE id = 'rec_1'") { stmt ->
+            assertThat(stmt.step()).isTrue()
+            assertThat(stmt.getInt(0)).isEqualTo(0)
         }
-        db.close()
+        connection.close()
+    }
+
+    private fun SQLiteConnection.execSql(sql: String) {
+        query(sql) { stmt -> stmt.step() }
+    }
+
+    private fun SQLiteConnection.query(sql: String, block: (SQLiteStatement) -> Unit) {
+        val stmt = prepare(sql)
+        try {
+            block(stmt)
+        } finally {
+            stmt.close()
+        }
+    }
+
+    private fun SQLiteConnection.columnNames(table: String): List<String> {
+        val result = mutableListOf<String>()
+        query("PRAGMA table_info($table)") { stmt ->
+            val nameIndex = stmt.columnIndexOrThrow("name")
+            while (stmt.step()) result += stmt.getText(nameIndex)
+        }
+        return result
+    }
+
+    private fun SQLiteConnection.tableNames(vararg names: String): List<String> {
+        val placeholders = names.joinToString(",") { "'$it'" }
+        val result = mutableListOf<String>()
+        query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ($placeholders) ORDER BY name") { stmt ->
+            while (stmt.step()) result += stmt.getText(0)
+        }
+        return result
+    }
+
+    private fun SQLiteStatement.columnIndexOrThrow(name: String): Int {
+        for (index in 0 until getColumnCount()) {
+            if (getColumnName(index).equals(name, ignoreCase = true)) return index
+        }
+        error("Колонка '$name' отсутствует: ${getColumnNames()}")
     }
 
     private companion object {

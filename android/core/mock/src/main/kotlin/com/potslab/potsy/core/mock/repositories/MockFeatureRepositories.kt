@@ -139,7 +139,7 @@ class MockPulseRepository @Inject constructor(
     }
 }
 
-/** Демо-стикеры: 14 стикеров всех типов, принятие/отклонение/архив, счётчик ожидающих. */
+/** Демо-стикеры: 13 стикеров всех типов, принятие/отклонение/архив, счётчик ожидающих. */
 class MockStickerRepository @Inject constructor(
     private val clock: ClockProvider,
 ) : StickerRepository {

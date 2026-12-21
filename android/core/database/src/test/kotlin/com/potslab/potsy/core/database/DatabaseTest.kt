@@ -32,12 +32,10 @@ import org.robolectric.annotation.Config
 class DatabaseTest {
 
     private lateinit var db: PotsyDatabase
-    private lateinit var fts: FtsIndex
 
     @Before
     fun setUp() {
         db = PotsyDatabase.inMemory(ApplicationProvider.getApplicationContext())
-        fts = FtsIndex(db)
     }
 
     @After

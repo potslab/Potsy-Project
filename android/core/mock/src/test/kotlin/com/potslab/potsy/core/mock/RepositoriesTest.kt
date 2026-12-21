@@ -31,8 +31,8 @@ class MockStickerRepositoryTest {
     private val repo = MockStickerRepository(testClock())
 
     @Test
-    fun `fixtures contain at least 14 stickers of all types`() {
-        assertThat(repo.stickers.value.size).isAtLeast(10)
+    fun `fixtures contain 13 stickers of all types`() {
+        assertThat(repo.stickers.value).hasSize(13)
         assertThat(repo.stickers.value.map { it.type }.toSet()).containsExactlyElementsIn(com.potslab.potsy.core.model.StickerType.entries)
         assertThat(repo.pendingCount.value).isEqualTo(MockFixtures.pendingStickers().size)
         assertThat(repo.pendingCount.value).isGreaterThan(0)

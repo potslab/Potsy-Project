@@ -5,7 +5,9 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteStatement
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.potslab.potsy.core.database.dao.CallDao
 import com.potslab.potsy.core.database.dao.ChatMessageDao
 import com.potslab.potsy.core.database.dao.CompanionDao
@@ -40,8 +42,10 @@ import com.potslab.potsy.core.database.entity.VaultNodeEntity
 /**
  * Единственная Room-БД приложения. Версия 1, схема экспортируется в
  * `core/database/schemas/com.potslab.potsy.core.database.PotsyDatabase/1.json`.
- * FTS5-таблицы (`transcript_fts`, `vault_fts`) создаются в [Fts5Callback]:
- * в Room нет аннотации `@Fts5`, поэтому виртуальные таблицы заводятся SQL'ом.
+ *
+ * Открывается на bundled SQLite ([BundledSQLiteDriver]): системный SQLite Android
+ * (3.39 на API 34) собран без модуля fts5, поэтому FTS5-таблицы `transcript_fts`
+ * и `vault_fts` создаются в [Fts5Callback] только на драйвере с FTS5.
  */
 @Database(
     entities = [
@@ -104,28 +108,36 @@ abstract class PotsyDatabase : RoomDatabase() {
             name: String = DB_NAME,
         ): PotsyDatabase =
             Room.databaseBuilder(context, PotsyDatabase::class.java, name)
+                .setDriver(BundledSQLiteDriver())
                 .addCallback(Fts5Callback())
                 .addMigrations(PotsyMigrations.MIGRATION_1_2)
                 .build()
 
+        /**
+         * In-memory БД для JVM-тестов (Robolectric, системный SQLite без fts5):
+         * [Fts5Callback] не подключается; FTS-путь проверяется instrumented-тестами
+         * на устройстве (`FtsIndexInstrumentedTest`, `Migration1To2Test`).
+         */
         fun inMemory(context: Context): PotsyDatabase =
             Room.inMemoryDatabaseBuilder(context, PotsyDatabase::class.java)
                 .allowMainThreadQueries()
-                .addCallback(Fts5Callback())
                 .build()
     }
 }
 
-/** Создаёт FTS5-виртуальные таблицы при onCreate/onOpen (idempotent). */
+/**
+ * Создаёт FTS5-таблицы при onCreate/onOpen (idempotent).
+ * Ошибки не глушит: без FTS5 поиск по транскриптам и Vault недоступен.
+ */
 open class Fts5Callback : RoomDatabase.Callback() {
-    override fun onCreate(db: SupportSQLiteDatabase) {
-        super.onCreate(db)
-        createFtsTables(db)
+    override fun onCreate(connection: SQLiteConnection) {
+        super.onCreate(connection)
+        createFtsTables(connection)
     }
 
-    override fun onOpen(db: SupportSQLiteDatabase) {
-        super.onOpen(db)
-        createFtsTables(db)
+    override fun onOpen(connection: SQLiteConnection) {
+        super.onOpen(connection)
+        createFtsTables(connection)
     }
 
     companion object {
@@ -142,15 +154,27 @@ open class Fts5Callback : RoomDatabase.Callback() {
                 "path UNINDEXED, title, content, " +
                 "tokenize='unicode61 remove_diacritics 2')"
 
-        fun createFtsTables(db: SupportSQLiteDatabase): Boolean =
-            try {
-                db.execSQL(CREATE_TRANSCRIPT_FTS)
-                db.execSQL(CREATE_VAULT_FTS)
-                true
-            } catch (error: android.database.sqlite.SQLiteException) {
-                // Сборка SQLite без модуля FTS5 (например, Robolectric/старые API):
-                // не валим открытие БД, FTS-поиск в такой среде недоступен.
-                if (error.message.orEmpty().contains("fts5", ignoreCase = true)) false else throw error
-            }
+        fun createFtsTables(db: SQLiteConnection) {
+            db.execSql(CREATE_TRANSCRIPT_FTS)
+            db.execSql(CREATE_VAULT_FTS)
+        }
     }
+}
+
+/** Выполняет SQL-оператор без результата (DDL, переиндексация). */
+internal fun SQLiteConnection.execSql(sql: String) {
+    val statement = prepare(sql)
+    try {
+        statement.step()
+    } finally {
+        statement.close()
+    }
+}
+
+/** Индекс колонки результата по имени; ошибка, если колонки нет. */
+internal fun SQLiteStatement.columnIndexOrThrow(name: String): Int {
+    for (index in 0 until getColumnCount()) {
+        if (getColumnName(index).equals(name, ignoreCase = true)) return index
+    }
+    error("Колонка '$name' отсутствует в результате запроса: ${getColumnNames()}")
 }

@@ -272,4 +272,45 @@ class MockTelephonyTest {
                 gw.cancelScope()
             }
         }
+
+    @Test
+    fun `active call transcript grows while call progresses up to cap`() =
+        runTest {
+            val gw = gateway(testScheduler)
+            try {
+                val repo = MockTelephonyRepository(gw, TestDispatchers(UnconfinedTestDispatcher(testScheduler)), testClock())
+                val draft =
+                    CallDraft(
+                        id = "draft_live",
+                        contactName = "Ресторан «Пряный»",
+                        phoneNumber = "+7 (495) 120-20-20",
+                        goal = "Забронировать столик на 20:00",
+                    )
+                val session = (repo.prepareCall(draft) as AppResult.Success).value
+                repo.confirmCall(session.id)
+                val seeded = repo.transcript.value.size
+                assertThat(seeded).isEqualTo(SystemFixtures.restaurantTranscript.size)
+
+                testScheduler.advanceTimeBy(2_100)
+                testScheduler.runCurrent()
+                val afterTicks = repo.transcript.value
+                assertThat(afterTicks).hasSize(seeded + 3)
+                assertThat(afterTicks.all { it.callId == session.id }).isTrue()
+                assertThat(afterTicks.map { it.id }.toSet()).hasSize(afterTicks.size)
+
+                // Транскрипт растёт до лимита и дальше не раздувается
+                testScheduler.advanceTimeBy(700 * 20)
+                testScheduler.runCurrent()
+                val capped = repo.transcript.value.size
+                assertThat(capped).isGreaterThan(afterTicks.size)
+                testScheduler.advanceTimeBy(700 * 20)
+                testScheduler.runCurrent()
+                assertThat(repo.transcript.value).hasSize(capped)
+
+                assertThat(repo.endCall()).isInstanceOf(AppResult.Success::class.java)
+                repo.cancelScope()
+            } finally {
+                gw.cancelScope()
+            }
+        }
 }

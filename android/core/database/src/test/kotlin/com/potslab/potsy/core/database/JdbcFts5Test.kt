@@ -10,8 +10,8 @@ import org.junit.Test
 /**
  * Проверка FTS5 SQL (CREATE VIRTUAL TABLE ... USING fts5, MATCH, snippet, bm25)
  * на «настоящем» SQLite через sqlite-jdbc: встроенный в Robolectric SQLite
- * собран без модуля FTS5, поэтому SQL-константы из [FtsIndex]/[Fts5Callback]
- * выполняются здесь тем же движком, что и на Android 11+.
+ * собран без модуля FTS5, а на устройстве тот же SQL исполняет bundled SQLite
+ * приложения (сквозной путь покрыт `FtsIndexInstrumentedTest`).
  */
 class JdbcFts5Test {
 
@@ -65,9 +65,9 @@ class JdbcFts5Test {
             ps.setString(2, "10")
             ps.executeQuery().use { rs ->
                 assertThat(rs.next()).isTrue()
-                assertThat(rs.getString("segment_id")).isEqualTo("seg_1")
-                assertThat(rs.getString("recording_id")).isEqualTo("rec_1")
-                assertThat(rs.getString("speaker")).isEqualTo("Алексей")
+                assertThat(rs.getString("id")).isEqualTo("seg_1")
+                assertThat(rs.getString("parent_id")).isEqualTo("rec_1")
+                assertThat(rs.getString("title")).isEqualTo("Алексей")
                 assertThat(rs.getString("snippet")).contains("[столик]")
                 assertThat(rs.getFloat("rank")).isLessThan(0f)
                 assertThat(rs.next()).isFalse()
@@ -92,8 +92,10 @@ class JdbcFts5Test {
             ps.setString(2, "10")
             ps.executeQuery().use { rs ->
                 assertThat(rs.next()).isTrue()
-                assertThat(rs.getString("path")).isEqualTo("Meetings/2026-12-21.md")
+                assertThat(rs.getString("id")).isEqualTo("Meetings/2026-12-21.md")
+                assertThat(rs.getString("parent_id")).isEqualTo("Meetings/2026-12-21.md")
                 assertThat(rs.getString("snippet")).contains("[баннер]")
+                assertThat(rs.getFloat("rank")).isLessThan(0f)
                 assertThat(rs.next()).isFalse()
             }
         }
@@ -113,7 +115,7 @@ class JdbcFts5Test {
             ps.setString(2, "10")
             ps.executeQuery().use { rs ->
                 assertThat(rs.next()).isTrue()
-                assertThat(rs.getString("path")).isEqualTo("Ideas/Идея.md")
+                assertThat(rs.getString("id")).isEqualTo("Ideas/Идея.md")
             }
         }
     }

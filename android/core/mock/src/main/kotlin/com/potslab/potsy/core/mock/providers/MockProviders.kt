@@ -38,7 +38,8 @@ class MockLlmProvider @Inject constructor() : LlmProvider {
     ): Flow<LlmStreamEvent> =
         flow {
             val prompt = messages.lastOrNull { it.role == ChatRole.USER }?.text.orEmpty()
-            val source = if (config.routingProfile == RoutingProfile.AIR_GAP) AgentSource.LOCAL else AgentSource.LOCAL
+            // Air-Gap и локальная модель (без baseUrl) — LOCAL; удалённый провайдер — CLOUD.
+            val source = if (config.routingProfile == RoutingProfile.AIR_GAP || config.baseUrl.isBlank()) AgentSource.LOCAL else AgentSource.CLOUD
             val reply = buildReply(prompt, config)
             val words = reply.split(" ")
             val full = StringBuilder()

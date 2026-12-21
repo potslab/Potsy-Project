@@ -278,15 +278,23 @@ class MockTelephonyGateway @Inject constructor(
         progressJob =
             scope.launch {
                 while (isActive) {
-                    delay(700)
+                    delay(LIVE_TICK_MS)
                     val active = _activeCall.value ?: break
                     if (active.id != callId) break
                     val now = clock.nowMillis()
                     val elapsed = (now - active.startedAt).coerceAtLeast(0)
                     _activeCall.value = active.copy(durationMs = elapsed)
                     _transcript.update { list ->
-                        if (list.any { it.callId == callId } || list.isEmpty()) return@update list
-                        list + list.last().copy(id = "${list.last().id}_next", startMs = list.last().endMs + 200, endMs = list.last().endMs + 2_400)
+                        // Живой дуплексный транскрипт: дописываем реплики до лимита.
+                        if (list.size >= MAX_LIVE_TRANSCRIPT_LINES) return@update list
+                        val last = list.lastOrNull() ?: return@update list
+                        list +
+                            last.copy(
+                                id = "${callId}_live_${list.size + 1}",
+                                startMs = last.endMs + 200,
+                                endMs = last.endMs + 2_600,
+                                timestamp = now,
+                            )
                     }
                 }
             }
@@ -318,5 +326,10 @@ class MockTelephonyGateway @Inject constructor(
                 recorded = call.recorded,
             )
         _callLog.update { list -> listOf(entry) + list.filterNot { it.id == entry.id } }
+    }
+
+    private companion object {
+        const val LIVE_TICK_MS = 700L
+        const val MAX_LIVE_TRANSCRIPT_LINES = 8
     }
 }
