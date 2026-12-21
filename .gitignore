@@ -25,3 +25,4 @@ __pycache__/
 *.log
 *.bin
 !release/**/*.bin
+.kanban/
