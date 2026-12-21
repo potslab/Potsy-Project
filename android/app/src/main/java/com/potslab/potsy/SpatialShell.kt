@@ -1,0 +1,453 @@
+package com.potslab.potsy
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.potslab.potsy.core.contracts.AgentOrchestrator
+import com.potslab.potsy.core.contracts.AgentRepository
+import com.potslab.potsy.core.contracts.AiHubRepository
+import com.potslab.potsy.core.contracts.AudioPipelineService
+import com.potslab.potsy.core.contracts.CompanionBleClient
+import com.potslab.potsy.core.contracts.CompanionRepository
+import com.potslab.potsy.core.contracts.PulseRepository
+import com.potslab.potsy.core.contracts.RagEngine
+import com.potslab.potsy.core.contracts.SettingsRepository
+import com.potslab.potsy.core.contracts.StickerRepository
+import com.potslab.potsy.core.contracts.TelephonyGateway
+import com.potslab.potsy.core.contracts.TelephonyRepository
+import com.potslab.potsy.core.contracts.VaultRepository
+import com.potslab.potsy.core.designsystem.components.HudStatus
+import com.potslab.potsy.core.designsystem.components.HudStatusBar
+import com.potslab.potsy.core.designsystem.components.HudTone
+import com.potslab.potsy.core.designsystem.components.MorphingCommandDock
+import com.potslab.potsy.core.designsystem.components.NeonTabRow
+import com.potslab.potsy.core.designsystem.components.SpatialDeck
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
+import com.potslab.potsy.core.designsystem.theme.PotsyTheme
+import com.potslab.potsy.core.model.AvatarState
+import com.potslab.potsy.core.model.CompanionLinkState
+import com.potslab.potsy.core.model.PotsySpace
+import com.potslab.potsy.core.model.RoutingProfile
+import com.potslab.potsy.feature.aihub.AiHubScreen
+import com.potslab.potsy.feature.aihub.AiHubViewModel
+import com.potslab.potsy.feature.companion.CompanionScreen
+import com.potslab.potsy.feature.companion.CompanionViewModel
+import com.potslab.potsy.feature.coreagent.CoreAgentScreen
+import com.potslab.potsy.feature.coreagent.CoreAgentViewModel
+import com.potslab.potsy.feature.pulse.DailyDigestScreen
+import com.potslab.potsy.feature.pulse.PulseScreen
+import com.potslab.potsy.feature.pulse.PulseViewModel
+import com.potslab.potsy.feature.pulse.RecordingDetailScreen
+import com.potslab.potsy.feature.pulse.RecordingDetailViewModel
+import com.potslab.potsy.feature.settings.SettingsScreen
+import com.potslab.potsy.feature.settings.SettingsViewModel
+import com.potslab.potsy.feature.stickers.StickersScreen
+import com.potslab.potsy.feature.stickers.StickersViewModel
+import com.potslab.potsy.feature.telephony.ActiveAiCallScreen
+import com.potslab.potsy.feature.telephony.OutgoingCallPreviewScreen
+import com.potslab.potsy.feature.telephony.TelephonyScreen
+import com.potslab.potsy.feature.telephony.TelephonyViewModel
+import com.potslab.potsy.feature.vault.VaultGraphScreen
+import com.potslab.potsy.feature.vault.VaultScreen
+import com.potslab.potsy.feature.vault.VaultViewModel
+
+/** Все контракты, нужные оболочке приложения (поставляются Hilt из `:app`). */
+data class PotsyRepositories(
+    val pulse: PulseRepository,
+    val stickers: StickerRepository,
+    val agents: AgentRepository,
+    val orchestrator: AgentOrchestrator,
+    val aiHub: AiHubRepository,
+    val companion: CompanionRepository,
+    val companionBle: CompanionBleClient,
+    val telephony: TelephonyRepository,
+    val telephonyGateway: TelephonyGateway,
+    val settings: SettingsRepository,
+    val vault: VaultRepository,
+    val rag: RagEngine,
+    val audioPipeline: AudioPipelineService,
+)
+
+/** Слои-оверлеи поверх Spatial Deck (Container Morph: масштаб + затухание). */
+private sealed interface ShellOverlay {
+    data object Digest : ShellOverlay
+    data class Recording(val id: String) : ShellOverlay
+    data object Graph : ShellOverlay
+    data object OutgoingPreview : ShellOverlay
+    data object ActiveCall : ShellOverlay
+}
+
+private const val LINK_TAB_COMPANION = 0
+private const val LINK_TAB_CALLS = 1
+private const val LINK_TAB_AI_HUB = 2
+private const val LINK_TAB_SYSTEM = 3
+private val LINK_TABS = listOf("Компаньон", "Звонки", "AI Hub", "Система")
+
+/**
+ * SpatialShell: 5 пространств в SpatialDeck (`PULSE → CORE → STICKERS → VAULT → LINK`,
+ * старт CORE), HUD поверх, MorphingCommandDock с PTT и веером, PotsyBackground и
+ * hero↔mini аватар — из `:core:designsystem`. LINK — вкладки Компаньон / Звонки /
+ * AI Hub / Система. Overlay-экраны (детали записи, итоги дня, активный звонок,
+ * предпросмотр звонка, граф связей) открываются с Container Morph; системный back
+ * закрывает overlay, затем возвращает вкладку/пространство.
+ */
+@Composable
+fun SpatialShell(repos: PotsyRepositories) {
+    val colors = LocalPotsyColors.current
+
+    val pulseVm: PulseViewModel = viewModel(key = "pulse", factory = viewModelFactory { initializer { PulseViewModel(repos.pulse, repos.stickers) } })
+    val recordingVm: RecordingDetailViewModel =
+        viewModel(key = "recordingDetail", factory = viewModelFactory { initializer { RecordingDetailViewModel(repos.pulse, repos.telephony) } })
+    val coreVm: CoreAgentViewModel =
+        viewModel(
+            key = "coreAgent",
+            factory = viewModelFactory { initializer { CoreAgentViewModel(repos.agents, repos.orchestrator, repos.aiHub, repos.stickers) } },
+        )
+    val stickersVm: StickersViewModel = viewModel(key = "stickers", factory = viewModelFactory { initializer { StickersViewModel(repos.stickers) } })
+    val vaultVm: VaultViewModel = viewModel(key = "vault", factory = viewModelFactory { initializer { VaultViewModel(repos.vault, repos.rag) } })
+    val aiHubVm: AiHubViewModel = viewModel(key = "aiHub", factory = viewModelFactory { initializer { AiHubViewModel(repos.aiHub) } })
+    val companionVm: CompanionViewModel =
+        viewModel(key = "companion", factory = viewModelFactory { initializer { CompanionViewModel(repos.companion, repos.companionBle) } })
+    val telephonyVm: TelephonyViewModel =
+        viewModel(key = "telephony", factory = viewModelFactory { initializer { TelephonyViewModel(repos.telephony, repos.telephonyGateway) } })
+    val settingsVm: SettingsViewModel = viewModel(key = "settings", factory = viewModelFactory { initializer { SettingsViewModel(repos.settings) } })
+
+    val pulseState by pulseVm.uiState.collectAsStateWithLifecycle()
+    val recordingState by recordingVm.uiState.collectAsStateWithLifecycle()
+    val coreState by coreVm.uiState.collectAsStateWithLifecycle()
+    val stickersState by stickersVm.uiState.collectAsStateWithLifecycle()
+    val vaultState by vaultVm.uiState.collectAsStateWithLifecycle()
+    val aiHubState by aiHubVm.uiState.collectAsStateWithLifecycle()
+    val companionState by companionVm.uiState.collectAsStateWithLifecycle()
+    val teleState by telephonyVm.uiState.collectAsStateWithLifecycle()
+    val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
+    val captureState by repos.audioPipeline.state.collectAsStateWithLifecycle()
+
+    var spaceName by rememberSaveable { mutableStateOf(PotsySpace.CORE.name) }
+    var linkTab by rememberSaveable { mutableIntStateOf(LINK_TAB_COMPANION) }
+    var overlay by remember { mutableStateOf<ShellOverlay?>(null) }
+    var dockExpanded by remember { mutableStateOf(false) }
+    val currentSpace = PotsySpace.valueOf(spaceName)
+
+    // Исходящий предпросмотр и активный звонок открываются автоматически при появлении сессии.
+    LaunchedEffect(teleState.outgoingPreview?.id) {
+        if (teleState.outgoingPreview != null) overlay = ShellOverlay.OutgoingPreview
+    }
+    LaunchedEffect(teleState.active?.id) {
+        if (teleState.active != null) overlay = ShellOverlay.ActiveCall
+        else if (overlay is ShellOverlay.ActiveCall) overlay = null
+    }
+
+    val hudStatus =
+        HudStatus(
+            esp32Name = companionState.device?.name?.substringBefore(" ") ?: "ESP32",
+            batteryPercent = companionState.preview.batteryPct,
+            esp32Linked = companionState.linkState == CompanionLinkState.LINKED,
+            recording = captureState.running,
+            routing =
+                when (aiHubState.routingProfile) {
+                    RoutingProfile.AIR_GAP -> HudTone.LOCAL
+                    RoutingProfile.CLOUD_LOCAL -> HudTone.CLOUD
+                    RoutingProfile.LOCAL_CLOUD, RoutingProfile.HYBRID -> HudTone.HYBRID
+                },
+        )
+
+    val avatarState =
+        when {
+            teleState.active != null -> AvatarState.CALL_ACTIVE
+            captureState.running -> AvatarState.AMBIENT_REC
+            else -> coreState.avatarState
+        }
+
+    BackHandler(
+        enabled = overlay != null || (currentSpace == PotsySpace.LINK && linkTab != LINK_TAB_COMPANION) || currentSpace != PotsySpace.CORE,
+    ) {
+        when {
+            overlay is ShellOverlay.OutgoingPreview -> {
+                telephonyVm.cancelPreview()
+                overlay = null
+            }
+            overlay != null -> overlay = null
+            currentSpace == PotsySpace.LINK && linkTab != LINK_TAB_COMPANION -> linkTab = LINK_TAB_COMPANION
+            else -> spaceName = PotsySpace.CORE.name
+        }
+    }
+
+    PotsyTheme {
+        Box(Modifier.fillMaxSize().background(colors.voidBlack)) {
+            SpatialDeck(
+                currentSpace = currentSpace,
+                onSpaceChange = { space ->
+                    spaceName = space.name
+                    if (overlay != null) overlay = null
+                },
+                modifier = Modifier.fillMaxSize(),
+                avatarState = avatarState,
+                simulateAudio = coreState.pttActive || coreState.sending || avatarState == AvatarState.AMBIENT_REC,
+            ) {
+                when (space) {
+                    PotsySpace.PULSE ->
+                        PulseScreen(
+                            state = pulseState,
+                            onSelectWidget = pulseVm::selectWidget,
+                            onAcceptSticker = pulseVm::acceptSticker,
+                            onDeclineSticker = pulseVm::declineSticker,
+                            onEditSticker = { id ->
+                                stickersVm.openEdit(id)
+                                spaceName = PotsySpace.STICKERS.name
+                            },
+                            onTogglePromise = pulseVm::togglePromise,
+                            onOpenDigest = { overlay = ShellOverlay.Digest },
+                            onOpenStickers = { spaceName = PotsySpace.STICKERS.name },
+                            onOpenRecording = { id ->
+                                recordingVm.load(id)
+                                overlay = ShellOverlay.Recording(id)
+                            },
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
+                        )
+                    PotsySpace.CORE ->
+                        CoreAgentScreen(
+                            state = coreState,
+                            onInputChange = coreVm::updateInput,
+                            onSend = { coreVm.send() },
+                            onToggleChip = coreVm::toggleChip,
+                            onSelectProfile = coreVm::selectProfile,
+                            onToggleTracePanel = coreVm::toggleTracePanel,
+                            onToggleTraceRow = coreVm::toggleTraceRow,
+                            onConfirmCall = coreVm::confirmCall,
+                            onCancelCall = coreVm::cancelCall,
+                            onAcceptProposal = coreVm::acceptProposal,
+                            onDismissProposal = coreVm::dismissProposal,
+                            onWikiLink = { target ->
+                                vaultVm.openWikiLink(target)
+                                spaceName = PotsySpace.VAULT.name
+                            },
+                            onClearHistory = coreVm::clearHistory,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    PotsySpace.STICKERS ->
+                        StickersScreen(
+                            state = stickersState,
+                            onSelectStatusTab = stickersVm::setStatusTab,
+                            onSelectType = stickersVm::setTypeFilter,
+                            onAccept = stickersVm::accept,
+                            onDecline = stickersVm::decline,
+                            onArchive = stickersVm::archive,
+                            onRestore = stickersVm::restore,
+                            onOpenEdit = stickersVm::openEdit,
+                            onEditTitleChange = stickersVm::updateEditTitle,
+                            onEditSubtitleChange = stickersVm::updateEditSubtitle,
+                            onSaveEdit = { stickersVm.saveEdit(true) },
+                            onCloseEdit = stickersVm::closeEdit,
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
+                        )
+                    PotsySpace.VAULT ->
+                        VaultScreen(
+                            state = vaultState,
+                            onFolderUriChange = vaultVm::updateFolderUri,
+                            onConnect = vaultVm::connect,
+                            onToggleFolder = vaultVm::toggleFolder,
+                            onOpenNote = vaultVm::open,
+                            onWikiLink = vaultVm::openWikiLink,
+                            onStartEdit = vaultVm::startEdit,
+                            onEditorChange = vaultVm::updateEditor,
+                            onSave = vaultVm::save,
+                            onCancelEdit = vaultVm::cancelEdit,
+                            onNewNotePathChange = vaultVm::updateNewNotePath,
+                            onCreateNote = vaultVm::createNote,
+                            onStartRename = vaultVm::startRename,
+                            onRenameDraftChange = vaultVm::updateRenameDraft,
+                            onConfirmRename = vaultVm::confirmRename,
+                            onCancelRename = vaultVm::cancelRename,
+                            onDelete = vaultVm::deleteOpen,
+                            onSearchQueryChange = vaultVm::updateSearchQuery,
+                            onSearchModeChange = vaultVm::setSearchModeByIndex,
+                            onRunSearch = vaultVm::runSearch,
+                            onReindex = vaultVm::reindex,
+                            onOpenGraph = { overlay = ShellOverlay.Graph },
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
+                        )
+                    PotsySpace.LINK ->
+                        LinkTabs(
+                            linkTab = linkTab,
+                            onSelectTab = { linkTab = it },
+                            companionState = companionState,
+                            companionVm = companionVm,
+                            teleState = teleState,
+                            telephonyVm = telephonyVm,
+                            aiHubState = aiHubState,
+                            aiHubVm = aiHubVm,
+                            settingsState = settingsState,
+                            settingsVm = settingsVm,
+                            onOpenActiveCall = { overlay = ShellOverlay.ActiveCall },
+                        )
+                }
+            }
+
+            HudStatusBar(
+                status = hudStatus,
+                onSettingsClick = {
+                    spaceName = PotsySpace.LINK.name
+                    linkTab = LINK_TAB_SYSTEM
+                    overlay = null
+                },
+                onEsp32Click = {
+                    spaceName = PotsySpace.LINK.name
+                    linkTab = LINK_TAB_COMPANION
+                    overlay = null
+                },
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+            )
+
+            MorphingCommandDock(
+                currentSpace = currentSpace,
+                onSpaceSelected = { space ->
+                    spaceName = space.name
+                    overlay = null
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                pttActive = coreState.pttActive,
+                onPttPress = coreVm::onPttStart,
+                onPttRelease = coreVm::onPttRelease,
+                expanded = dockExpanded,
+                onExpandedChange = { dockExpanded = it },
+            )
+
+            AnimatedVisibility(
+                visible = overlay != null,
+                enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.92f),
+                exit = fadeOut(tween(160)) + scaleOut(tween(180), targetScale = 0.94f),
+            ) {
+                Box(Modifier.fillMaxSize().background(colors.voidBlack.copy(alpha = 0.98f))) {
+                    when (val current = overlay) {
+                        is ShellOverlay.Digest ->
+                            DailyDigestScreen(
+                                state = pulseState,
+                                onBack = { overlay = null },
+                                onRatePoint = pulseVm::ratePoint,
+                                onTogglePromise = pulseVm::togglePromise,
+                                onExportPhrase = pulseVm::exportPhrase,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is ShellOverlay.Recording ->
+                            RecordingDetailScreen(
+                                state = recordingState,
+                                onBack = { overlay = null },
+                                onTogglePlay = recordingVm::togglePlay,
+                                onSeek = recordingVm::seek,
+                                onSelectTab = recordingVm::selectTab,
+                                onStartRename = recordingVm::startRename,
+                                onRenameDraftChange = recordingVm::updateRenameDraft,
+                                onSaveRename = recordingVm::saveRename,
+                                onCancelRename = recordingVm::cancelRename,
+                                onStartLink = recordingVm::startLink,
+                                onCancelLink = recordingVm::cancelLink,
+                                onLinkContact = recordingVm::linkToContact,
+                                onAskAgent = {
+                                    coreVm.askAbout(current.id)
+                                    overlay = null
+                                    spaceName = PotsySpace.CORE.name
+                                },
+                                onExport = recordingVm::exportToObsidian,
+                                onRetranscribe = recordingVm::retranscribe,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is ShellOverlay.Graph ->
+                            VaultGraphScreen(
+                                documents = vaultState.documents,
+                                edges = vaultState.edges,
+                                scale = vaultState.graphScale,
+                                panX = vaultState.graphPanX,
+                                panY = vaultState.graphPanY,
+                                onPan = vaultVm::panGraph,
+                                onZoom = vaultVm::zoomGraph,
+                                onReset = vaultVm::resetGraph,
+                                onOpenNote = { path ->
+                                    vaultVm.open(path)
+                                    overlay = null
+                                },
+                                onBack = { overlay = null },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is ShellOverlay.OutgoingPreview ->
+                            OutgoingCallPreviewScreen(
+                                state = teleState,
+                                vm = telephonyVm,
+                                onBack = { overlay = null },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        is ShellOverlay.ActiveCall ->
+                            ActiveAiCallScreen(
+                                state = teleState,
+                                vm = telephonyVm,
+                                onBack = { overlay = null },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        null -> Unit
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkTabs(
+    linkTab: Int,
+    onSelectTab: (Int) -> Unit,
+    companionState: com.potslab.potsy.feature.companion.CompanionUiState,
+    companionVm: CompanionViewModel,
+    teleState: com.potslab.potsy.feature.telephony.TelephonyUiState,
+    telephonyVm: TelephonyViewModel,
+    aiHubState: com.potslab.potsy.feature.aihub.AiHubUiState,
+    aiHubVm: AiHubViewModel,
+    settingsState: com.potslab.potsy.feature.settings.SettingsUiState,
+    settingsVm: SettingsViewModel,
+    onOpenActiveCall: () -> Unit,
+) {
+    val colors = LocalPotsyColors.current
+    val linkPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 152.dp)
+    Column(Modifier.fillMaxSize().padding(top = 184.dp)) {
+        NeonTabRow(
+            tabs = LINK_TABS,
+            selectedIndex = linkTab,
+            onSelect = onSelectTab,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            accent = colors.neonAmber,
+        )
+        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            when (linkTab) {
+                LINK_TAB_COMPANION -> CompanionScreen(state = companionState, vm = companionVm, contentPadding = linkPadding)
+                LINK_TAB_CALLS -> TelephonyScreen(state = teleState, vm = telephonyVm, contentPadding = linkPadding, onOpenActiveCall = onOpenActiveCall)
+                LINK_TAB_AI_HUB -> AiHubScreen(state = aiHubState, vm = aiHubVm, contentPadding = linkPadding)
+                else -> SettingsScreen(state = settingsState, vm = settingsVm, contentPadding = linkPadding)
+            }
+        }
+    }
+}

@@ -4,18 +4,62 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.potslab.potsy.core.contracts.AgentOrchestrator
+import com.potslab.potsy.core.contracts.AgentRepository
+import com.potslab.potsy.core.contracts.AiHubRepository
+import com.potslab.potsy.core.contracts.AudioPipelineService
+import com.potslab.potsy.core.contracts.CompanionBleClient
+import com.potslab.potsy.core.contracts.CompanionRepository
+import com.potslab.potsy.core.contracts.PulseRepository
+import com.potslab.potsy.core.contracts.RagEngine
+import com.potslab.potsy.core.contracts.SettingsRepository
+import com.potslab.potsy.core.contracts.StickerRepository
+import com.potslab.potsy.core.contracts.TelephonyGateway
+import com.potslab.potsy.core.contracts.TelephonyRepository
+import com.potslab.potsy.core.contracts.VaultRepository
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
- * Временная витрина дизайн-системы (K2). K3 заменит её на SpatialShell
- * с полноценными экранами пространств.
+ * Главная Activity Potsy: edge-to-edge, тёмная тема, SpatialShell из 5 пространств.
+ * Зависимости — контракты `:core:contracts` (demo → mock, prod → заглушки).
  */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
+    @Inject lateinit var pulseRepository: PulseRepository
+    @Inject lateinit var stickerRepository: StickerRepository
+    @Inject lateinit var agentRepository: AgentRepository
+    @Inject lateinit var agentOrchestrator: AgentOrchestrator
+    @Inject lateinit var aiHubRepository: AiHubRepository
+    @Inject lateinit var companionRepository: CompanionRepository
+    @Inject lateinit var companionBleClient: CompanionBleClient
+    @Inject lateinit var telephonyRepository: TelephonyRepository
+    @Inject lateinit var telephonyGateway: TelephonyGateway
+    @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var vaultRepository: VaultRepository
+    @Inject lateinit var ragEngine: RagEngine
+    @Inject lateinit var audioPipelineService: AudioPipelineService
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { DemoApp() }
+        val repos =
+            PotsyRepositories(
+                pulse = pulseRepository,
+                stickers = stickerRepository,
+                agents = agentRepository,
+                orchestrator = agentOrchestrator,
+                aiHub = aiHubRepository,
+                companion = companionRepository,
+                companionBle = companionBleClient,
+                telephony = telephonyRepository,
+                telephonyGateway = telephonyGateway,
+                settings = settingsRepository,
+                vault = vaultRepository,
+                rag = ragEngine,
+                audioPipeline = audioPipelineService,
+            )
+        setContent { SpatialShell(repos = repos) }
     }
 }
