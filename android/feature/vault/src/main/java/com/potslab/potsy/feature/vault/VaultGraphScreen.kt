@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.VaultDocument
@@ -177,7 +178,7 @@ fun VaultGraphScreen(
                         )
                         titlePaint.color = colors.textPrimary.toArgb()
                         drawContext.canvas.nativeCanvas.drawText(
-                            doc.title.take(14),
+                            shortNodeLabel(doc.title, 16),
                             point.x,
                             point.y + nodeRadiusPx * 2.6f,
                             titlePaint,
@@ -187,7 +188,7 @@ fun VaultGraphScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PotsyWrapRow {
             PotsyButton(text = "+ Увеличить", onClick = { onZoom(1.2f) }, accent = colors.neonCyan)
             PotsyButton(text = "− Уменьшить", onClick = { onZoom(0.8f) }, accent = colors.neonCyan)
             PotsyButton(text = "Сбросить вид", onClick = onReset, accent = colors.neonViolet, filled = true)
@@ -203,18 +204,28 @@ fun VaultGraphScreen(
                 color = colors.textSecondary,
             )
             val openable = documents.take(6)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 openable.forEach { doc ->
-                    PotsyBadge(text = doc.title.take(16), color = colors.neonCyan)
+                    PotsyBadge(text = shortNodeLabel(doc.title, 16), color = colors.neonCyan)
                 }
             }
             if (openable.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     openable.take(3).forEach { doc ->
-                        PotsyButton(text = "Открыть: ${doc.title.take(10)}", onClick = { onOpenNote(doc.path) }, accent = colors.neonViolet)
+                        PotsyButton(text = "Открыть: ${shortNodeLabel(doc.title, 14)}", onClick = { onOpenNote(doc.path) }, accent = colors.neonViolet)
                     }
                 }
             }
         }
     }
+}
+
+/** Короткая подпись узла графа/бейджа: режет по границе слова и ставит «…». */
+internal fun shortNodeLabel(title: String, maxChars: Int = 16): String {
+    val clean = title.trim()
+    if (clean.length <= maxChars) return clean
+    val cut = clean.take((maxChars - 1).coerceAtLeast(1))
+    val atWord = cut.substringBeforeLast(' ', missingDelimiterValue = "")
+    val base = if (atWord.length >= 4) atWord else cut
+    return base.trimEnd(' ', ',', ':', ';', '(', '«') + "…"
 }

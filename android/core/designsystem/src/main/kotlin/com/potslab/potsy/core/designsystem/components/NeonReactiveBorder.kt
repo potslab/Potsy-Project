@@ -30,8 +30,13 @@ import kotlinx.coroutines.isActive
 /**
  * Реактивная неоновая обводка 1–1.5dp (docs/02 §4): градиент Cyan→Violet,
  * вращающийся вокруг элемента, либо следующий за точкой касания [pointer],
- * с мягким внешним свечением. При `active = false` — приглушённая грань,
- * при Reduced Motion — статичный градиент.
+ * с мягким внешним свечением. При `active = false` — статичная грань
+ * [inactiveColor] (по умолчанию приглушённый `colors.last()`), при
+ * Reduced Motion — статичный градиент.
+ *
+ * Вращение — только для действительно активных элементов (фокус ввода, активная
+ * карточка, PTT, нажатая кнопка): каждая активная обводка держит кадровый цикл
+ * `withFrameNanos`, поэтому `active = true` на всех кнопках экрана недопустим.
  */
 @Composable
 fun NeonReactiveBorder(
@@ -42,6 +47,7 @@ fun NeonReactiveBorder(
     pointer: Offset? = null,
     borderWidth: Dp = 1.2.dp,
     glow: Boolean = true,
+    inactiveColor: Color? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
@@ -70,7 +76,7 @@ fun NeonReactiveBorder(
                 val outline = shape.createOutline(size, layoutDirection, this)
                 val strokePx = borderWidth.toPx()
                 if (!active) {
-                    drawOutline(outline, palette.last().copy(alpha = 0.22f), style = Stroke(strokePx))
+                    drawOutline(outline, inactiveColor ?: palette.last().copy(alpha = 0.22f), style = Stroke(strokePx))
                     return@drawWithContent
                 }
                 val touch = pointer

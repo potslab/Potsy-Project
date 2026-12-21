@@ -12,6 +12,7 @@ import com.potslab.potsy.core.model.ModelLayer
 import com.potslab.potsy.core.model.PiperVoice
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.update
  * Демо-каталоги моделей + симуляция загрузки: прогресс, пауза, удаление.
  * Скорость ~8 шагов по 40 мс, «2.4 МБ/с».
  */
+@Singleton
 class MockModelCatalogRepository @Inject constructor(
     private val clock: ClockProvider,
     private val dispatchers: DispatcherProvider,

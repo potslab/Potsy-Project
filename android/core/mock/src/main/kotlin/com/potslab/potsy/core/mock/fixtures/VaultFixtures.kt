@@ -4,6 +4,9 @@ import com.potslab.potsy.core.model.VaultDocument
 import com.potslab.potsy.core.model.VaultEdge
 import com.potslab.potsy.core.mock.fixtures.MockFixtures.BASE_EPOCH_MS
 import com.potslab.potsy.core.mock.fixtures.MockFixtures.HOUR_MS
+import com.potslab.potsy.core.mock.fixtures.MockFixtures.TZ_OFFSET_MIN
+import java.time.Instant
+import java.time.ZoneOffset
 
 /** Vault-фикстуры: 19 заметок в 7 папках, YAML frontmatter, [[wikilinks]], граф 19 узлов / 20+ рёбер. */
 object VaultFixtures {
@@ -21,7 +24,7 @@ object VaultFixtures {
             linkedMapOf(
                 "title" to title,
                 "tags" to tags.joinToString(", "),
-                "updated" to "2026-12-21",
+                "updated" to isoDate(updatedAt),
             ) + extraFrontmatter
         val content =
             buildString {
@@ -45,6 +48,10 @@ object VaultFixtures {
             tags = tags,
         )
     }
+
+    /** Дата обновления в ISO (`yyyy-MM-dd`) в часовом поясе фикстур — совпадает с `updatedAt`. */
+    private fun isoDate(epochMs: Long): String =
+        Instant.ofEpochMilli(epochMs).atOffset(ZoneOffset.ofTotalSeconds(TZ_OFFSET_MIN * 60)).toLocalDate().toString()
 
     val documents: List<VaultDocument> =
         listOf(

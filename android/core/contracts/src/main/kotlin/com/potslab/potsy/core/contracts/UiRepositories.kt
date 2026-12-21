@@ -4,6 +4,7 @@ import com.potslab.potsy.core.common.AppResult
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AgentTurn
 import com.potslab.potsy.core.model.ArtifactCard
+import com.potslab.potsy.core.model.AudioRoute
 import com.potslab.potsy.core.model.BenchmarkResult
 import com.potslab.potsy.core.model.BleEvent
 import com.potslab.potsy.core.model.CallDraft
@@ -237,6 +238,8 @@ interface TelephonyRepository {
     suspend fun declineIncoming(id: String): AppResult<Unit>
 
     suspend fun setHandsfree(enabled: Boolean): AppResult<Unit>
+
+    suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit>
 
     suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String)
 

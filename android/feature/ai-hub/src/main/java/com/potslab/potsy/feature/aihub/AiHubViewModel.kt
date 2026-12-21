@@ -66,7 +66,8 @@ data class AiHubUiState(
     val message: String? = null,
 ) {
     companion object {
-        val SECTIONS = listOf("Маршрутизация", "LLM", "LiteRT-LM", "Эмбеддинги", "STT", "TTS")
+        /** Короткие подписи вкладок: 6 секций помещаются в одну строку NeonTabRow на 411dp. */
+        val SECTIONS = listOf("Профили", "LLM", "LiteRT", "Векторы", "STT", "TTS")
     }
 }
 

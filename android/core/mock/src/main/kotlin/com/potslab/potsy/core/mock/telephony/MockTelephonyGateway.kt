@@ -23,6 +23,7 @@ import com.potslab.potsy.core.model.TelephonyRoleState
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -40,7 +41,12 @@ import kotlinx.coroutines.launch
 /**
  * Демо-телефония: Режим A (SIP full-duplex с агентом), Режим B (SIM-скрининг),
  * секретарь «Занят» и handsfree через ESP32-S3.
+ *
+ * @Singleton: шлюз держит состояние звонка и инжектируется и как `TelephonyGateway`
+ * (в VM), и как конкретный тип (в `MockTelephonyRepository`); без общей области
+ * появлялись два экземпляра и события одного не доходили до подписчиков другого.
  */
+@Singleton
 class MockTelephonyGateway @Inject constructor(
     private val clock: ClockProvider,
     private val dispatchers: DispatcherProvider,
@@ -160,6 +166,12 @@ class MockTelephonyGateway @Inject constructor(
                 handsfree = enabled,
                 audioRoute = if (enabled) AudioRoute.ESP32_HANDSFREE else AudioRoute.PHONE_MIC,
             )
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit> {
+        val call = _activeCall.value ?: return AppResult.Error("Нет активного звонка")
+        _activeCall.value = call.copy(audioRoute = route, handsfree = route == AudioRoute.ESP32_HANDSFREE)
         return AppResult.Success(Unit)
     }
 

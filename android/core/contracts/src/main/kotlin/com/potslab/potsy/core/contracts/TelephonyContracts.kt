@@ -1,6 +1,7 @@
 package com.potslab.potsy.core.contracts
 
 import com.potslab.potsy.core.common.AppResult
+import com.potslab.potsy.core.model.AudioRoute
 import com.potslab.potsy.core.model.CallDraft
 import com.potslab.potsy.core.model.CallLogEntry
 import com.potslab.potsy.core.model.CallMode
@@ -39,6 +40,9 @@ interface TelephonyGateway {
     suspend fun declineCall(id: String): AppResult<Unit>
 
     suspend fun setHandsfree(enabled: Boolean): AppResult<Unit>
+
+    /** Переключение маршрута аудио активного звонка: телефон / ESP32 / BT-гарнитура. */
+    suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit>
 
     suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String)
 

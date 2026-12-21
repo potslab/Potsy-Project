@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.potslab.potsy.core.common.AppResult
 import com.potslab.potsy.core.contracts.TelephonyGateway
 import com.potslab.potsy.core.contracts.TelephonyRepository
+import com.potslab.potsy.core.model.AudioRoute
 import com.potslab.potsy.core.model.CallDraft
 import com.potslab.potsy.core.model.CallLogEntry
 import com.potslab.potsy.core.model.CallMode
@@ -69,6 +70,16 @@ data class TelephonyUiState(
         val REPEAT_RULES = listOf<String?>(null, "daily", "weekdays", "weekly")
         val LIMIT_OPTIONS = listOf("60 с", "120 с", "300 с")
         val LIMIT_SECONDS = listOf(60, 120, 300)
+        val ROUTE_OPTIONS = listOf("Телефон", "ESP32", "BT-гарнитура")
+        val ROUTES = listOf(AudioRoute.PHONE_MIC, AudioRoute.ESP32_HANDSFREE, AudioRoute.BT_HEADSET)
+
+        /** Индекс опции маршрута в [ROUTE_OPTIONS] для состояния активного звонка. */
+        fun routeIndex(route: AudioRoute): Int =
+            when (route) {
+                AudioRoute.PHONE_MIC, AudioRoute.PHONE_SPEAKER -> 0
+                AudioRoute.ESP32_HANDSFREE -> 1
+                AudioRoute.BT_HEADSET -> 2
+            }
     }
 }
 
@@ -259,6 +270,30 @@ class TelephonyViewModel(
                 is AppResult.Error -> _ui.update { it.copy(message = result.message) }
             }
         }
+    }
+
+    /** Переключает маршрут аудио активного звонка (телефон / ESP32 / BT-гарнитура). */
+    fun setAudioRoute(route: AudioRoute) {
+        viewModelScope.launch {
+            when (val result = repository.setAudioRoute(route)) {
+                is AppResult.Success ->
+                    _ui.update { state ->
+                        state.copy(
+                            active =
+                                state.active?.copy(
+                                    audioRoute = route,
+                                    handsfree = route == AudioRoute.ESP32_HANDSFREE,
+                                ),
+                            message = "Маршрут аудио: ${TelephonyUiState.ROUTE_OPTIONS[TelephonyUiState.routeIndex(route)]}",
+                        )
+                    }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun setAudioRouteByIndex(index: Int) {
+        TelephonyUiState.ROUTES.getOrNull(index)?.let(::setAudioRoute)
     }
 
     fun answerIncoming() {

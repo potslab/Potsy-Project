@@ -28,6 +28,7 @@ import com.potslab.potsy.core.designsystem.components.PotsyOptionRow
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsySwitchRow
 import com.potslab.potsy.core.designsystem.components.PotsyTextField
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.AvatarState
@@ -131,7 +132,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PotsyWrapRow {
                 PotsyButton(text = "Открыть звонок", onClick = onOpenActiveCall, accent = colors.neonCyan, filled = true)
                 PotsyButton(text = "Перехватить", onClick = vm::intercept, accent = colors.neonAmber)
                 PotsyButton(text = "Завершить", onClick = vm::endCall, accent = colors.danger)
@@ -270,14 +271,13 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
             minLines = 2,
         )
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PotsyButton(text = "Сохранить приветствие", onClick = vm::saveGreeting, accent = colors.neonMint, filled = true)
-            Text(
-                text = "лимит ${state.secretary.maxDurationSec} с · стикеры: ${if (state.secretary.createStickers) "да" else "нет"} · ESP32: ${if (state.secretary.notifyCompanion) "да" else "нет"}",
-                style = typography.monoMicro,
-                color = colors.textSecondary,
-            )
-        }
+        PotsyButton(text = "Сохранить приветствие", onClick = vm::saveGreeting, accent = colors.neonMint, filled = true)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "лимит ${state.secretary.maxDurationSec} с · стикеры: ${if (state.secretary.createStickers) "да" else "нет"} · ESP32: ${if (state.secretary.notifyCompanion) "да" else "нет"}",
+            style = typography.monoMicro,
+            color = colors.textSecondary,
+        )
     }
 
     PotsySectionHeader(
@@ -296,26 +296,14 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
         Spacer(Modifier.height(6.dp))
         val contacts = state.filteringContacts.take(5)
         if (contacts.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                contacts.take(3).forEach { contact ->
+            PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                contacts.forEach { contact ->
                     PotsyChip(
                         text = contact.name,
                         selected = state.draftContactName == contact.name,
                         onClick = { vm.pickContact(contact) },
                         accent = colors.neonMint,
                     )
-                }
-            }
-            if (contacts.size > 3) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    contacts.drop(3).forEach { contact ->
-                        PotsyChip(
-                            text = contact.name,
-                            selected = state.draftContactName == contact.name,
-                            onClick = { vm.pickContact(contact) },
-                            accent = colors.neonMint,
-                        )
-                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
@@ -352,7 +340,7 @@ fun CallLogScreen(
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         PotsySectionHeader(
             title = "Журнал звонков",
-            subtitle = "${state.callLog.size} записей · повторный звонок из записи",
+            subtitle = "Записей: ${state.callLog.size} · повторный звонок из записи",
             accent = colors.neonAmber,
         )
         if (state.callLog.isEmpty()) {
@@ -388,10 +376,9 @@ private fun CallLogCard(entry: CallLogEntry, onReuse: () -> Unit) {
             Text(text = entry.summary, style = typography.bodyMedium, color = colors.textSecondary)
         }
         Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (entry.stickerIds.isNotEmpty()) PotsyBadge(text = "стикеры: ${entry.stickerIds.size}", color = colors.neonViolet)
             if (entry.recorded) PotsyBadge(text = "запись сохранена", color = colors.neonMint)
-            Spacer(Modifier.weight(1f))
             PotsyButton(text = "Позвонить снова", onClick = onReuse, accent = colors.neonCyan)
         }
     }
@@ -415,7 +402,7 @@ fun SecretaryScheduleScreen(
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonViolet, colors.neonCyan)) {
             Text(text = "НОВОЕ НАПОМИНАНИЕ-ЗВОНОК", style = typography.monoMicro, color = colors.neonViolet)
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 state.contacts.take(3).forEach { contact ->
                     PotsyChip(
                         text = contact.name,
@@ -543,7 +530,7 @@ fun OutgoingCallPreviewScreen(
                     "Агент: Здравствуйте! Звоню по поручению Алексея — ${preview.goal ?: "уточнить детали"}. Удобно ли сейчас говорить?"
                 Text(text = transcriptPreview, style = typography.bodyMedium, color = colors.textSecondary)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PotsyWrapRow {
                 PotsyButton(text = "Подтвердить и позвонить", onClick = vm::confirmCall, accent = colors.neonMint, filled = true)
                 PotsyButton(text = "Отмена", onClick = { vm.cancelPreview(); onBack() }, accent = colors.danger)
             }
@@ -608,13 +595,9 @@ fun ActiveAiCallScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 PotsyOptionRow(
-                    options = listOf("Телефон", "ESP32", "BT-гарнитура"),
-                    selectedIndex = when (call.audioRoute.name) {
-                        "PHONE_SPEAKER", "PHONE_MIC" -> 0
-                        "ESP32_HANDSFREE" -> 1
-                        else -> 2
-                    },
-                    onSelect = { /* маршрут переключается кнопкой handsfree ниже */ },
+                    options = TelephonyUiState.ROUTE_OPTIONS,
+                    selectedIndex = TelephonyUiState.routeIndex(call.audioRoute),
+                    onSelect = vm::setAudioRouteByIndex,
                     accent = colors.neonCyan,
                 )
             }
@@ -639,11 +622,7 @@ fun ActiveAiCallScreen(
                 state.transcript.forEach { entry -> TranscriptRow(entry) }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            PotsyWrapRow {
                 PotsyButton(text = "Перехватить", onClick = vm::intercept, accent = colors.neonAmber, filled = true)
                 PotsyButton(text = "Handsfree", onClick = vm::toggleHandsfree, accent = colors.neonCyan, filled = call.handsfree)
                 PotsyButton(text = "Завершить", onClick = vm::endCall, accent = colors.danger)

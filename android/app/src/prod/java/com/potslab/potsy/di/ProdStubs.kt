@@ -205,6 +205,8 @@ class ProdTelephonyGateway @Inject constructor() : TelephonyGateway {
 
     override suspend fun setHandsfree(enabled: Boolean): AppResult<Unit> = prodEngine("телефония (handsfree ESP32)")
 
+    override suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit> = prodEngine("телефония (маршрут аудио)")
+
     override suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String) =
         prodEngine("телефония (секретарь «Занят»)")
 
@@ -419,6 +421,8 @@ class ProdTelephonyRepository @Inject constructor() : TelephonyRepository {
     override suspend fun declineIncoming(id: String): AppResult<Unit> = prodEngine("телефония (отклонение)")
 
     override suspend fun setHandsfree(enabled: Boolean): AppResult<Unit> = prodEngine("телефония (handsfree)")
+
+    override suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit> = prodEngine("телефония (маршрут аудио)")
 
     override suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String) = prodEngine("телефония (секретарь)")
 

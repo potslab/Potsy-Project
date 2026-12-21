@@ -1,12 +1,19 @@
 package com.potslab.potsy.core.designsystem.components
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +43,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
@@ -68,17 +76,31 @@ fun PotsyButton(
     val accentColor = accent ?: colors.neonCyan
     val edge = if (enabled) accentColor else colors.textMuted
     val labelColor = if (enabled) (if (filled) accentColor else colors.textPrimary) else colors.textMuted
+    // Вращающаяся обводка — только на время нажатия/фокуса: постоянно живой
+    // withFrameNanos-цикл на каждой кнопке экрана перегружает RenderThread (docs/02 §4, §7).
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val focused by interaction.collectIsFocusedAsState()
+    val reactive = enabled && (pressed || focused)
     NeonReactiveBorder(
         modifier =
             modifier
                 .heightIn(min = dimens.touchTarget)
                 .semantics { if (contentDescription != null) this.contentDescription = contentDescription }
-                .clickable(enabled = enabled, role = Role.Button, onClickLabel = contentDescription ?: text, onClick = onClick),
+                .clickable(
+                    interactionSource = interaction,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClickLabel = contentDescription ?: text,
+                    onClick = onClick,
+                ),
         shape = shapes.pill,
-        colors = listOf(edge, edge.copy(alpha = 0.4f)),
-        active = enabled,
+        colors = listOf(edge, edge.copy(alpha = 0.6f)),
+        active = reactive,
+        inactiveColor = edge.copy(alpha = 0.6f),
         borderWidth = dimens.borderThin,
-        glow = filled && enabled,
+        glow = filled && reactive,
     ) {
         Row(
             modifier =
@@ -92,9 +114,36 @@ fun PotsyButton(
             if (glyph != null) {
                 PotsyGlyphIcon(glyph = glyph, color = labelColor, modifier = Modifier.size(16.dp))
             }
-            Text(text = text, style = typography.labelLarge, color = labelColor)
+            Text(
+                text = text,
+                style = typography.labelLarge,
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
+}
+
+/**
+ * Ряд кнопок/контролов с переносом на следующую строку: на узких экранах
+ * подписи не сжимаются в вертикальные капсулы, а вторая строка остаётся видна.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PotsyWrapRow(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(8.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(8.dp),
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = horizontalArrangement,
+        verticalArrangement = verticalArrangement,
+        content = content,
+    )
 }
 
 @Composable

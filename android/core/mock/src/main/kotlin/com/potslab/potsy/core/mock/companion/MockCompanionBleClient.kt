@@ -25,6 +25,7 @@ import com.potslab.potsy.core.model.StickerAlertFrame
 import com.potslab.potsy.core.model.UiStateFrame
 import java.util.Collections
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.update
  * Демо-BLE-клиент компаньона ESP32-S3: спаривание 6-значным кодом, батарея 74%,
  * буфер 12 КБ, прошивка 0.1.0, кадры Potsy Link кодируются реальным [BleFrameCodec].
  */
+@Singleton
 class MockCompanionBleClient @Inject constructor(
     private val clock: ClockProvider,
     private val dispatchers: DispatcherProvider,
