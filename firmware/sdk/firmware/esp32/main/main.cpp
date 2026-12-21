@@ -30,6 +30,20 @@
 #include "esp_ldo_regulator.h"
 #endif
 
+// Potsy Link firmware: both 1.54" cube boards (xiaozhi-cube-154 and
+// zhengchen-154) run the Potsy app (docs/08_ESP32_S3_BLE_SPEC.md): screens,
+// buttons, PTT audio over Potsy Link BLE. Everything below is the Hermes
+// gadget app for the other boards.
+#if CONFIG_BT_NIMBLE_ENABLED && (CONFIG_HG_BOARD_XIAOZHI_CUBE_154 || CONFIG_HG_BOARD_ZHENGCHEN_154)
+#define HG_POTSY_TARGET 1
+#else
+#define HG_POTSY_TARGET 0
+#endif
+
+#if HG_POTSY_TARGET
+#include "potsy_main.inc"
+#else
+
 namespace {
 
 const char* TAG = "hg.main";
@@ -978,3 +992,5 @@ extern "C" void app_main(void) {
 #endif
   }
 }
+
+#endif  // HG_POTSY_TARGET

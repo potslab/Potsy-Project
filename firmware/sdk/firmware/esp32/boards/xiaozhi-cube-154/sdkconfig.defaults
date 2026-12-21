@@ -31,3 +31,7 @@ CONFIG_BT_NIMBLE_ENABLED=y
 # SM_SC_ONLY is an int switch in this IDF's NimBLE Kconfig: 1 = Secure
 # Connections only (legacy pairing refused, no fallback).
 CONFIG_BT_NIMBLE_SM_SC_ONLY=1
+# CONFIG_BT_NIMBLE_SM_LEGACY is not set
+# Bonds live in NVS across boots; a repeat pairing replaces the stale record.
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
+CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION=y

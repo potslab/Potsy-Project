@@ -36,19 +36,17 @@ endif()
 if(IDF_TARGET STREQUAL "esp32s3" OR IDF_TARGET STREQUAL "esp32p4")
     list(APPEND HG_RGB_REQUIRES esp_lcd_st7701 esp_lcd_panel_io_additions)
 endif()
-# The CoPots voice port: NimBLE GATT client for the PTT bridge. Only on a
-# board that both enables NimBLE and selects the CoPots profile; the file
-# self-guards the same way, so every other build compiles nothing of it.
-# The same profile cuts the dependencies the target does not use (plan D3:
-# no WS/provisioning on the target; the bridge is the transport and the link
-# is BLE-only): the gateway WebSocket, the phone-companion BLE server (the
-# board.json has no bluetooth, PhoneLink never begins there) and the whole
-# Wi-Fi stack (esp_wifi/wpa/lwip ≈ 1.4 MB the BLE-only cube never dials).
-set(HG_COPOTS_SOURCES)
-set(HG_COPOTS_CUT)
-if(CONFIG_BT_NIMBLE_ENABLED AND CONFIG_HG_BOARD_XIAOZHI_CUBE_154)
-    list(APPEND HG_COPOTS_SOURCES "port_cophone.cpp")
-    list(APPEND HG_COPOTS_CUT "port_ws.cpp" "port_ble.cpp" "port_wifi.cpp" "port_wifi_setup.cpp")
+# The Potsy Link profile (docs/08_ESP32_S3_BLE_SPEC.md): NimBLE GATT client
+# for both 1.54" cube boards (xiaozhi-cube-154, zhengchen-154). The file
+# self-guards on the same condition, so every other build compiles nothing of
+# it. The profile is BLE-only and cuts the dependencies it does not use: the
+# gateway WebSocket, the phone-companion BLE server (one NimBLE host per chip)
+# and the whole Wi-Fi stack, which the BLE-only cube never needs.
+set(HG_POTSY_SOURCES)
+set(HG_POTSY_CUT)
+if(CONFIG_BT_NIMBLE_ENABLED AND (CONFIG_HG_BOARD_XIAOZHI_CUBE_154 OR CONFIG_HG_BOARD_ZHENGCHEN_154))
+    list(APPEND HG_POTSY_SOURCES "port_potsy_ble.cpp")
+    list(APPEND HG_POTSY_CUT "port_ws.cpp" "port_ble.cpp" "port_wifi.cpp" "port_wifi_setup.cpp")
 endif()
 set(HG_MAIN_SOURCES
     "main.cpp"
@@ -57,7 +55,7 @@ set(HG_MAIN_SOURCES
     "port_audio.cpp"
     ${HG_P4_SOURCES}
     ${HG_CORES3_CAMERA_SOURCES}
-    ${HG_COPOTS_SOURCES}
+    ${HG_POTSY_SOURCES}
     "port_ble.cpp"
     "port_buttons.cpp"
     "port_cardputer.cpp"
@@ -95,8 +93,8 @@ set(HG_MAIN_SOURCES
     "port_wifi.cpp"
     "port_wifi_setup.cpp"
     "port_ws.cpp")
-if(HG_COPOTS_CUT)
-    list(REMOVE_ITEM HG_MAIN_SOURCES ${HG_COPOTS_CUT})
+if(HG_POTSY_CUT)
+    list(REMOVE_ITEM HG_MAIN_SOURCES ${HG_POTSY_CUT})
 endif()
 idf_component_register(
     SRCS ${HG_MAIN_SOURCES}

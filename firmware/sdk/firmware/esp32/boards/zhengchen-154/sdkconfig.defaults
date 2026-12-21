@@ -16,3 +16,13 @@ CONFIG_LWIP_TCP_WND_DEFAULT=32768
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=32768
 CONFIG_LWIP_TCP_RECVMBOX_SIZE=32
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# Potsy Link: NimBLE host for the BLE GATT client (docs/08 §2). SC_ONLY pins
+# the pairing to LE Secure Connections (passkey entry; no legacy fallback).
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_SM_SC_ONLY=1
+# CONFIG_BT_NIMBLE_SM_LEGACY is not set
+# Bonds live in NVS across boots; a repeat pairing replaces the stale record.
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
+CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION=y

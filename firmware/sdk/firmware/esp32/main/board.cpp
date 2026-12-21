@@ -132,7 +132,9 @@ BoardConfig make() {
   b.lcd.backlight = 13;
   b.mic = {true, 5, 4, 6};       // sck, ws, sd
   b.speaker = {true, 15, 16, 7}; // bclk, ws, dout
-  b.buttons = {0, 40, 39, -1};   // talk=BOOT, cancel=VOL+, up/down unused
+  // Potsy Link button model (docs/08 §3): TALK = BOOT (GPIO0),
+  // UP = VOL+ (GPIO40), DOWN = VOL- (GPIO39).
+  b.buttons = {0, -1, 40, 39};   // talk, cancel(absent), up, down
   b.latch_power = {true, 17, 21, -1};  // battery ADC GPIO17, latch GPIO21
   // Charge-detect GPIO38 drives external power (and the battery icon); the
   // divider ratio is the usual 2:1 — calibrate against real readings later.
@@ -179,7 +181,9 @@ BoardConfig make() {
   b.lcd.backlight = 20;         // PWM, active high
   b.mic = {true, 5, 4, 6};      // sck, ws, sd (same trio as the cube)
   b.speaker = {true, 15, 16, 7}; // bclk, ws, dout (same trio as the cube)
-  b.buttons = {0, 10, 39, -1};  // talk=BOOT, cancel=VOL+, VOL- = scroll down
+  // Potsy Link button model (docs/08 §3): TALK = BOOT (GPIO0),
+  // UP = VOL+ (GPIO10), DOWN = VOL- (GPIO39).
+  b.buttons = {0, -1, 10, 39};  // talk, cancel(absent), up, down
   b.talk_label = "BOOT";
   b.cancel_label = "VOL+";
   // Battery sense on GPIO8 (ADC1_CH7, ComPiXi power_manager.h: raw 2030..2606
