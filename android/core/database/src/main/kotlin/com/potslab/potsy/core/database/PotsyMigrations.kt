@@ -17,6 +17,20 @@ object PotsyMigrations {
                 connection.execSql(
                     "CREATE INDEX IF NOT EXISTS index_recording_sessions_pinned ON recording_sessions(pinned)"
                 )
+                connection.execSql(
+                    "CREATE TABLE IF NOT EXISTS `scheduled_calls` (" +
+                        "`id` TEXT NOT NULL, `contactName` TEXT NOT NULL, `phoneNumber` TEXT, " +
+                        "`goal` TEXT NOT NULL, `scheduledAt` INTEGER NOT NULL, `repeatRule` TEXT, " +
+                        "`enabled` INTEGER NOT NULL, `mode` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                        "`maxDurationSec` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                connection.execSql(
+                    "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_scheduledAt` ON `scheduled_calls` (`scheduledAt`)"
+                )
+                connection.execSql(
+                    "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_status` ON `scheduled_calls` (`status`)"
+                )
                 Fts5Callback.createFtsTables(connection)
             }
         }

@@ -16,8 +16,6 @@ import com.potslab.potsy.core.contracts.RagEngine
 import com.potslab.potsy.core.contracts.SettingsRepository
 import com.potslab.potsy.core.contracts.StickerRepository
 import com.potslab.potsy.core.contracts.SttProvider
-import com.potslab.potsy.core.contracts.TelephonyGateway
-import com.potslab.potsy.core.contracts.TelephonyRepository
 import com.potslab.potsy.core.contracts.TtsProvider
 import com.potslab.potsy.core.contracts.VaultRepository
 import dagger.Binds
@@ -60,8 +58,6 @@ abstract class ProdBindingsModule {
 
     @Binds @Singleton abstract fun bindCompanionBleClient(impl: ProdCompanionBleClient): CompanionBleClient
 
-    @Binds @Singleton abstract fun bindTelephonyGateway(impl: ProdTelephonyGateway): TelephonyGateway
-
     @Binds @Singleton abstract fun bindPulseRepository(impl: ProdPulseRepository): PulseRepository
 
     @Binds @Singleton abstract fun bindStickerRepository(impl: ProdStickerRepository): StickerRepository
@@ -71,8 +67,6 @@ abstract class ProdBindingsModule {
     @Binds @Singleton abstract fun bindAiHubRepository(impl: ProdAiHubRepository): AiHubRepository
 
     @Binds @Singleton abstract fun bindCompanionRepository(impl: ProdCompanionRepository): CompanionRepository
-
-    @Binds @Singleton abstract fun bindTelephonyRepository(impl: ProdTelephonyRepository): TelephonyRepository
 
     @Binds @Singleton abstract fun bindSettingsRepository(impl: ProdSettingsRepository): SettingsRepository
 }

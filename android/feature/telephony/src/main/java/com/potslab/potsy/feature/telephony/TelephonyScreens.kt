@@ -1,5 +1,9 @@
 package com.potslab.potsy.feature.telephony
 
+import android.Manifest
+import android.app.role.RoleManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,8 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.avatar.PotsyParticleAvatar
@@ -98,6 +104,16 @@ fun TelephonyScreen(
 private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActiveCall: () -> Unit) {
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
+    val context = LocalContext.current
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.refreshRoles() }
+    val roleLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { vm.refreshRoles() }
+    val dialLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    val callLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+    val permissionRows = remember(state.permissionsTick, state.roleState) { TelephonyPermissions.statusRows(context) }
 
     state.incoming?.let { call ->
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonPulseMagenta, colors.neonAmber), active = true) {
@@ -162,7 +178,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                 )
             CallMode.SIM_SCREENING ->
                 Text(
-                    text = "Режим B: CallScreeningService перехватывает входящие, агент отвечает или суфлирует вам.",
+                    text = "Режим B: CallScreeningService применяет правила «Занят»/календарь/списки, агент — суфлёр и уведомления. Захват SIM-аудио сторонним приложением невозможен: голосовой секретарь и запись работают в Режиме A (VoIP/SIP, движок в prod — заглушка).",
                     style = typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -206,14 +222,12 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonAmber, colors.neonCyan)) {
             Text(text = "РОЛИ И ОГРАНИЧЕНИЯ SIM", style = typography.monoMicro, color = colors.neonAmber)
             Spacer(Modifier.height(6.dp))
-            RoleBadge("CallScreeningService", state.roleState.hasCallScreeningRole)
+            RoleBadge("Роль CallScreeningService", state.roleState.hasCallScreeningRole)
             RoleBadge("Роль Dialer (по умолчанию)", state.roleState.hasDialerRole)
-            RoleBadge("Контакты", state.roleState.hasContactsPermission)
-            RoleBadge("Журнал вызовов", state.roleState.hasCallLogPermission)
-            RoleBadge("Запись аудио", state.roleState.hasRecordAudioPermission)
+            permissionRows.forEach { (label, granted) -> RoleBadge(label, granted) }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Ограничения SIM: перехват и запись звонков возможны только на устройствах с ролью CallScreening/dialer и разрешением RECORD_AUDIO; без них доступен режим суфлёра.",
+                text = "Ограничения SIM: захват и запись SIM-аудио сторонним приложением невозможны (Режим B). Доступны скрининг входящих, журнал/контакты, суфлёр и ACTION_CALL/ACTION_DIAL. Для голосового секретаря нужен Режим A (VoIP/SIP).",
                 style = typography.monoMicro,
                 color = colors.textSecondary,
             )
@@ -226,7 +240,34 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
             )
             Spacer(Modifier.height(4.dp))
             PotsyWrapRow {
-                PotsyButton(text = "Смоделировать входящий звонок (Курьер)", onClick = vm::simulateIncomingCall, accent = colors.neonAmber, filled = true)
+                PotsyButton(
+                    text = "Запросить разрешения",
+                    onClick = { permissionLauncher.launch(TelephonyPermissions.runtimePermissions().toTypedArray()) },
+                    accent = colors.neonMint,
+                    filled = true,
+                )
+                PotsyButton(
+                    text = "Роль CallScreening",
+                    onClick = {
+                        val intent = TelephonyPermissions.roleRequestIntent(context, RoleManager.ROLE_CALL_SCREENING)
+                        if (intent != null) roleLauncher.launch(intent) else vm.postMessage("Роль CallScreening уже выдана или недоступна")
+                    },
+                    accent = colors.neonCyan,
+                )
+                PotsyButton(
+                    text = "Роль Dialer",
+                    onClick = {
+                        val intent = TelephonyPermissions.roleRequestIntent(context, RoleManager.ROLE_DIALER)
+                        if (intent != null) roleLauncher.launch(intent) else vm.postMessage("Роль Dialer уже выдана или недоступна")
+                    },
+                    accent = colors.neonCyan,
+                )
+                PotsyButton(text = "Обновить статусы", onClick = vm::refreshRoles, accent = colors.neonAmber)
+                PotsyButton(
+                    text = "Смоделировать входящий звонок (Курьер)",
+                    onClick = vm::simulateIncomingCall,
+                    accent = colors.neonAmber,
+                )
             }
         }
     }
@@ -315,6 +356,31 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
         PotsyTextField(value = state.draftGoal, onValueChange = vm::updateDraftGoal, label = "Цель звонка", modifier = Modifier.fillMaxWidth(), accent = colors.neonViolet, singleLine = false, minLines = 2)
         Spacer(Modifier.height(8.dp))
         PotsyButton(text = "Подготовить звонок", onClick = vm::prepareCall, accent = colors.neonCyan, filled = true)
+        val phone = state.draftPhone.trim()
+        if (phone.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            PotsyWrapRow {
+                PotsyButton(
+                    text = "Позвонить по SIM",
+                    onClick = {
+                        if (TelephonyPermissions.has(context, Manifest.permission.CALL_PHONE)) {
+                            runCatching { callLauncher.launch(SimDialIntents.callIntent(phone)) }
+                                .onFailure { dialLauncher.launch(SimDialIntents.dialIntent(phone)) }
+                        } else {
+                            dialLauncher.launch(SimDialIntents.dialIntent(phone))
+                            vm.postMessage("Нет разрешения CALL_PHONE — открыт системный набор номера")
+                        }
+                    },
+                    accent = colors.neonMint,
+                    filled = true,
+                )
+                PotsyButton(
+                    text = "Набрать (dialer)",
+                    onClick = { dialLauncher.launch(SimDialIntents.dialIntent(phone)) },
+                    accent = colors.neonAmber,
+                )
+            }
+        }
     }
 }
 
@@ -324,7 +390,7 @@ private fun RoleBadge(name: String, granted: Boolean) {
     val typography = LocalPotsyTypography.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(text = name, style = typography.monoSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
-        PotsyBadge(text = if (granted) "РАЗРЕШЕНО" else "НЕТ РОЛИ", color = if (granted) colors.neonMint else colors.danger)
+        PotsyBadge(text = if (granted) "РАЗРЕШЕНО" else "НЕ ВЫДАНО", color = if (granted) colors.neonMint else colors.danger)
     }
 }
 

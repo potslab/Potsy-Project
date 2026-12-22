@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +31,14 @@ class Migration1To2Test {
             databaseClass = PotsyDatabase::class,
         )
 
+    @Before
+    fun cleanDatabaseFile() {
+        val dir = instrumentation.targetContext.cacheDir
+        File(dir, TEST_DB).delete()
+        File(dir, "$TEST_DB-wal").delete()
+        File(dir, "$TEST_DB-shm").delete()
+    }
+
     @Test
     fun migrate1To2_addsPinnedColumnAndKeepsFts5Tables() {
         val connection = helper.createDatabase(1)
@@ -49,6 +58,42 @@ class Migration1To2Test {
         connection.query("SELECT pinned FROM recording_sessions WHERE id = 'rec_1'") { stmt ->
             assertThat(stmt.step()).isTrue()
             assertThat(stmt.getInt(0)).isEqualTo(0)
+        }
+        connection.close()
+    }
+
+    @Test
+    fun migrate1To2_createsScheduledCallsTable() {
+        val connection = helper.createDatabase(1)
+        PotsyMigrations.MIGRATION_1_2.migrate(connection)
+
+        val columns = connection.columnNames("scheduled_calls")
+        assertThat(columns)
+            .containsAtLeast(
+                "id",
+                "contactName",
+                "phoneNumber",
+                "goal",
+                "scheduledAt",
+                "repeatRule",
+                "enabled",
+                "mode",
+                "status",
+                "maxDurationSec",
+                "createdAt",
+                "updatedAt",
+            )
+        connection.execSql(
+            "INSERT INTO scheduled_calls(" +
+                "id, contactName, phoneNumber, goal, scheduledAt, repeatRule, enabled, mode, status, " +
+                "maxDurationSec, createdAt, updatedAt) " +
+                "VALUES('sch_1', 'Мария', '+74951202020', 'Столик', 1797847200000, NULL, 1, 'SIP_VOIP', " +
+                "'scheduled', 120, 1, 1)"
+        )
+        connection.query("SELECT contactName, goal FROM scheduled_calls WHERE id = 'sch_1'") { stmt ->
+            assertThat(stmt.step()).isTrue()
+            assertThat(stmt.getText(0)).isEqualTo("Мария")
+            assertThat(stmt.getText(1)).isEqualTo("Столик")
         }
         connection.close()
     }

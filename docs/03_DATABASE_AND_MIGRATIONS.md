@@ -556,20 +556,22 @@ val helper: MigrationTestHelper = MigrationTestHelper(
 val connection = helper.createDatabase(1)          // создаёт БД версии 1 по assets-схеме
 connection.execSql("INSERT INTO recording_sessions(...) VALUES(...)")
 PotsyMigrations.MIGRATION_1_2.migrate(connection)  // применяет миграцию
-// проверки: колонка pinned есть, transcript_fts/vault_fts есть, строка жива и pinned = 0
+// проверки: колонка pinned есть, transcript_fts/vault_fts есть, строка жива и pinned = 0;
+// вторая проверка: таблица scheduled_calls создана, колонки на месте, вставка/чтение работают
 ```
 
 В тесте используется bundled-драйвер (`BundledSQLiteDriver()`), потому что миграция создаёт
 FTS5-таблицы; `databaseClass = PotsyDatabase::class` позволяет `MigrationTestHelper` читать
 экспортированную схему из assets (`schemas/`). Запуск — только на устройстве/эмуляторе:
-`./gradlew :core:database:connectedDebugAndroidTest` (в прошлом прогоне 4/4, из них
-`Migration1To2Test` — 1).
+`./gradlew :core:database:connectedDebugAndroidTest` (в прогоне K4: 5/5, из них
+`Migration1To2Test` — 2).
 
 ### 5.4. Когда поднимать версию
 
 Типовые причины для второго агента: `pinned` (шаблон), таблицы под артефакты/ходы агента,
-`audio_files` (учёт аудио для автоудаления), `sip_accounts`/`scheduled_calls` (если решите
-персистить в Room, а не в DataStore), `speaker_profiles` (эмбеддинг «Мой голос»),
+`audio_files` (учёт аудио для автоудаления), `sip_accounts` (если решите персистить в Room,
+а не в DataStore), `scheduled_calls` (реализована в миграции 1→2, задача K4),
+`speaker_profiles` (эмбеддинг «Мой голос»),
 `vault_sync_state` (mtime/etag для синхронизации). Каждая — отдельная миграция с тестом.
 
 ## 6. Шифрование БД (SQLCipher) — (план)

@@ -58,6 +58,7 @@ data class TelephonyUiState(
     val scheduleWhenIndex: Int = 2,
     val scheduleRepeatIndex: Int = 0,
     val scheduleLimitIndex: Int = 1,
+    val permissionsTick: Int = 0,
     val message: String? = null,
 ) {
     companion object {
@@ -98,6 +99,7 @@ class TelephonyViewModel(
     private val counter = AtomicInteger(0)
 
     init {
+        gateway.refreshRoleState()
         viewModelScope.launch { repository.roleState.collect { s -> _ui.update { it.copy(roleState = s) } } }
         viewModelScope.launch { repository.incomingCall.collect { c -> _ui.update { it.copy(incoming = c) } } }
         viewModelScope.launch { repository.activeCall.collect { c -> _ui.update { it.copy(active = c) } } }
@@ -121,6 +123,16 @@ class TelephonyViewModel(
 
     fun setSubTab(index: Int) {
         _ui.update { it.copy(subTab = index.coerceIn(0, TelephonyUiState.SUB_TABS.lastIndex)) }
+    }
+
+    /** Перечитывает роли/разрешения после системного диалога и обновляет статусы в UI. */
+    fun refreshRoles() {
+        gateway.refreshRoleState()
+        _ui.update { it.copy(permissionsTick = it.permissionsTick + 1) }
+    }
+
+    fun postMessage(text: String) {
+        _ui.update { it.copy(message = text) }
     }
 
     fun selectMode(mode: CallMode) {
@@ -375,6 +387,7 @@ class TelephonyViewModel(
                 repeatRule = TelephonyUiState.REPEAT_RULES[state.scheduleRepeatIndex],
                 enabled = true,
                 mode = state.selectedMode,
+                maxDurationSec = TelephonyUiState.LIMIT_SECONDS[state.scheduleLimitIndex],
             )
         viewModelScope.launch {
             when (val result = repository.scheduleCall(request)) {

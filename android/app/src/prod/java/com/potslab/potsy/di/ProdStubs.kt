@@ -184,55 +184,6 @@ class ProdCompanionBleClient @Inject constructor() : CompanionBleClient {
     override suspend fun rebootDevice(): AppResult<Unit> = prodEngine("BLE-клиент компаньона (reboot)")
 }
 
-class ProdTelephonyGateway @Inject constructor() : TelephonyGateway {
-    override fun roleState(): StateFlow<TelephonyRoleState> = prodEngine("телефония (роли)")
-
-    override fun callLog(): Flow<List<CallLogEntry>> = prodEngine("телефония (журнал звонков)")
-
-    override fun contacts(query: String): Flow<List<Contact>> = prodEngine("телефония (контакты)")
-
-    override suspend fun prepareCall(draft: CallDraft): AppResult<CallSession> = prodEngine("телефония (подготовка звонка)")
-
-    override suspend fun confirmCall(id: String): AppResult<CallSession> = prodEngine("телефония (SIP/SIM звонок)")
-
-    override suspend fun endCall(): AppResult<Unit> = prodEngine("телефония (завершение звонка)")
-
-    override suspend fun intercept(): AppResult<Unit> = prodEngine("телефония (перехват)")
-
-    override suspend fun answerCall(id: String): AppResult<Unit> = prodEngine("телефония (ответ на входящий)")
-
-    override suspend fun declineCall(id: String): AppResult<Unit> = prodEngine("телефония (отклонение входящего)")
-
-    override suspend fun setHandsfree(enabled: Boolean): AppResult<Unit> = prodEngine("телефония (handsfree ESP32)")
-
-    override suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit> = prodEngine("телефония (маршрут аудио)")
-
-    override suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String) =
-        prodEngine("телефония (секретарь «Занят»)")
-
-    override suspend fun setSecretarySettings(settings: SecretarySettings) = prodEngine("телефония (настройки секретаря)")
-
-    override suspend fun scheduleCall(request: ScheduledCall): AppResult<ScheduledCall> =
-        prodEngine("телефония (расписание звонков)")
-
-    override suspend fun cancelScheduledCall(id: String): AppResult<Unit> = prodEngine("телефония (отмена расписания)")
-
-    override suspend fun simulateIncomingCall(party: CallParty, mode: CallMode): CallSession? =
-        prodEngine("телефония (CallScreeningService)")
-
-    override val incomingCall: StateFlow<CallSession?> get() = prodEngine("телефония (входящий звонок)")
-
-    override val activeCall: StateFlow<CallSession?> get() = prodEngine("телефония (активный звонок)")
-
-    override val callTranscript: StateFlow<List<CallTranscriptEntry>> get() = prodEngine("телефония (транскрипт звонка)")
-
-    override val screeningDecision: StateFlow<ScreeningDecision?> get() = prodEngine("телефония (решение скрининга)")
-
-    override val schedules: StateFlow<List<ScheduledCall>> get() = prodEngine("телефония (расписания)")
-
-    override val secretarySettings: StateFlow<SecretarySettings> get() = prodEngine("телефония (секретарь)")
-}
-
 class ProdPulseRepository @Inject constructor() : PulseRepository {
     override val feed: StateFlow<PulseFeed> get() = prodEngine("Pulse (репозиторий)")
 
@@ -387,50 +338,6 @@ class ProdCompanionRepository @Inject constructor() : CompanionRepository {
     override suspend fun requestOtaInfo(): AppResult<OtaCtrlFrame> = prodEngine("компаньон (OTA info)")
 
     override suspend fun reboot() = prodEngine("компаньон (reboot)")
-}
-
-class ProdTelephonyRepository @Inject constructor() : TelephonyRepository {
-    override val roleState: StateFlow<TelephonyRoleState> get() = prodEngine("телефония (роли)")
-
-    override val incomingCall: StateFlow<CallSession?> get() = prodEngine("телефония (входящий звонок)")
-
-    override val activeCall: StateFlow<CallSession?> get() = prodEngine("телефония (активный звонок)")
-
-    override val transcript: StateFlow<List<CallTranscriptEntry>> get() = prodEngine("телефония (транскрипт)")
-
-    override val callLog: StateFlow<List<CallLogEntry>> get() = prodEngine("телефония (журнал)")
-
-    override val schedules: StateFlow<List<ScheduledCall>> get() = prodEngine("телефония (расписания)")
-
-    override val secretary: StateFlow<SecretarySettings> get() = prodEngine("телефония (секретарь)")
-
-    override val contacts: StateFlow<List<Contact>> get() = prodEngine("телефония (контакты)")
-
-    override val screeningDecision: StateFlow<ScreeningDecision?> get() = prodEngine("телефония (скрининг)")
-
-    override suspend fun prepareCall(draft: CallDraft): AppResult<CallSession> = prodEngine("телефония (подготовка звонка)")
-
-    override suspend fun confirmCall(id: String): AppResult<CallSession> = prodEngine("телефония (звонок)")
-
-    override suspend fun endCall(): AppResult<Unit> = prodEngine("телефония (завершение)")
-
-    override suspend fun intercept(): AppResult<Unit> = prodEngine("телефония (перехват)")
-
-    override suspend fun answerIncoming(id: String): AppResult<Unit> = prodEngine("телефония (ответ)")
-
-    override suspend fun declineIncoming(id: String): AppResult<Unit> = prodEngine("телефония (отклонение)")
-
-    override suspend fun setHandsfree(enabled: Boolean): AppResult<Unit> = prodEngine("телефония (handsfree)")
-
-    override suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit> = prodEngine("телефония (маршрут аудио)")
-
-    override suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String) = prodEngine("телефония (секретарь)")
-
-    override suspend fun scheduleCall(request: ScheduledCall): AppResult<ScheduledCall> = prodEngine("телефония (расписание)")
-
-    override suspend fun cancelScheduledCall(id: String): AppResult<Unit> = prodEngine("телефония (отмена расписания)")
-
-    override suspend fun searchContacts(query: String): List<Contact> = prodEngine("телефония (контакты)")
 }
 
 class ProdSettingsRepository @Inject constructor() : SettingsRepository {

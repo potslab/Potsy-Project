@@ -78,6 +78,7 @@ data class ScheduledCall(
     val enabled: Boolean = true,
     val mode: CallMode = CallMode.SIP_VOIP,
     val status: String = "scheduled",
+    val maxDurationSec: Int = 120,
 )
 
 @Serializable

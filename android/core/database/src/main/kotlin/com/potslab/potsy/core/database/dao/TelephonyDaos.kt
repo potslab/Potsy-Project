@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.potslab.potsy.core.database.entity.CallSessionEntity
 import com.potslab.potsy.core.database.entity.CallTranscriptSegmentEntity
+import com.potslab.potsy.core.database.entity.ScheduledCallEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -39,4 +40,22 @@ interface CallDao {
 
     @Query("SELECT COUNT(*) FROM call_sessions")
     suspend fun count(): Int
+}
+
+@Dao
+interface ScheduledCallDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: ScheduledCallEntity)
+
+    @Query("SELECT * FROM scheduled_calls ORDER BY scheduledAt ASC")
+    fun observeAll(): Flow<List<ScheduledCallEntity>>
+
+    @Query("SELECT * FROM scheduled_calls WHERE id = :id")
+    suspend fun getById(id: String): ScheduledCallEntity?
+
+    @Query("DELETE FROM scheduled_calls WHERE id = :id")
+    suspend fun deleteById(id: String): Int
+
+    @Query("UPDATE scheduled_calls SET status = :status, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateStatus(id: String, status: String, updatedAt: Long)
 }

@@ -58,6 +58,18 @@ interface TelephonyGateway {
         mode: CallMode = CallMode.SIM_SCREENING,
     ): CallSession? = null
 
+    /** Перечитать роли и runtime-разрешения (после системного запроса из UI). */
+    fun refreshRoleState() {}
+
+    /** Решение CallScreeningService: запись в журнал/UI и событие компаньону. */
+    suspend fun onIncomingScreened(call: CallSession, decision: ScreeningDecision) {}
+
+    /** Запланированный звонок по id — читает WorkManager. */
+    suspend fun scheduledCall(id: String): ScheduledCall? = null
+
+    /** Обновление записи расписания (статус/следующее срабатывание) из WorkManager. */
+    suspend fun updateScheduledCall(schedule: ScheduledCall) {}
+
     val incomingCall: StateFlow<CallSession?>
 
     val activeCall: StateFlow<CallSession?>

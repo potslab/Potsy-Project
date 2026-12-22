@@ -53,3 +53,23 @@ data class CallTranscriptSegmentEntity(
     val endMs: Long,
     val timestamp: Long = 0,
 )
+
+/** Отложенный/повторяющийся звонок (docs/03 §5.4, docs/07 §7). */
+@Entity(
+    tableName = "scheduled_calls",
+    indices = [Index("scheduledAt"), Index("status")],
+)
+data class ScheduledCallEntity(
+    @PrimaryKey val id: String,
+    val contactName: String,
+    val phoneNumber: String? = null,
+    val goal: String,
+    val scheduledAt: Long,
+    val repeatRule: String? = null,
+    val enabled: Boolean = true,
+    val mode: String = "SIP_VOIP",
+    val status: String = "scheduled",
+    val maxDurationSec: Int = 120,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
+)

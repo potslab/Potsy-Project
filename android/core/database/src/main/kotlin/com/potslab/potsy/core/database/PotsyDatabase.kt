@@ -18,6 +18,7 @@ import com.potslab.potsy.core.database.dao.ModelConfigDao
 import com.potslab.potsy.core.database.dao.NetworkLogDao
 import com.potslab.potsy.core.database.dao.PromiseDao
 import com.potslab.potsy.core.database.dao.RecordingDao
+import com.potslab.potsy.core.database.dao.ScheduledCallDao
 import com.potslab.potsy.core.database.dao.StickerDao
 import com.potslab.potsy.core.database.dao.ToolCallDao
 import com.potslab.potsy.core.database.dao.TranscriptDao
@@ -33,6 +34,7 @@ import com.potslab.potsy.core.database.entity.ModelConfigEntity
 import com.potslab.potsy.core.database.entity.NetworkLogEntity
 import com.potslab.potsy.core.database.entity.PromiseEntity
 import com.potslab.potsy.core.database.entity.RecordingSessionEntity
+import com.potslab.potsy.core.database.entity.ScheduledCallEntity
 import com.potslab.potsy.core.database.entity.StickerEntity
 import com.potslab.potsy.core.database.entity.ToolCallEntity
 import com.potslab.potsy.core.database.entity.TranscriptSegmentEntity
@@ -40,8 +42,9 @@ import com.potslab.potsy.core.database.entity.VaultEdgeEntity
 import com.potslab.potsy.core.database.entity.VaultNodeEntity
 
 /**
- * Единственная Room-БД приложения. Версия 1, схема экспортируется в
- * `core/database/schemas/com.potslab.potsy.core.database.PotsyDatabase/1.json`.
+ * Единственная Room-БД приложения. Версия 2, схемы экспортируются в
+ * `core/database/schemas/com.potslab.potsy.core.database.PotsyDatabase/` (1.json, 2.json).
+ * Миграция 1→2: колонка `recording_sessions.pinned` и таблица `scheduled_calls`.
  *
  * Открывается на bundled SQLite ([BundledSQLiteDriver]): системный SQLite Android
  * (3.39 на API 34) собран без модуля fts5, поэтому FTS5-таблицы `transcript_fts`
@@ -65,6 +68,7 @@ import com.potslab.potsy.core.database.entity.VaultNodeEntity
         McpServerEntity::class,
         NetworkLogEntity::class,
         DailyDigestEntity::class,
+        ScheduledCallEntity::class,
     ],
     version = PotsyDatabase.VERSION,
     exportSchema = true,
@@ -85,6 +89,8 @@ abstract class PotsyDatabase : RoomDatabase() {
 
     abstract fun callDao(): CallDao
 
+    abstract fun scheduledCallDao(): ScheduledCallDao
+
     abstract fun vaultDao(): VaultDao
 
     abstract fun embeddingDao(): EmbeddingDao
@@ -100,7 +106,7 @@ abstract class PotsyDatabase : RoomDatabase() {
     abstract fun dailyDigestDao(): DailyDigestDao
 
     companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val DB_NAME = "potsy.db"
 
         fun build(
