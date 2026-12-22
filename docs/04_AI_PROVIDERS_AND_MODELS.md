@@ -144,18 +144,26 @@ UI (`AiHubRepository`) дополнительно умеет `importLocalModel(u
   `qwen3-1.7b`, LiteRT-LM, temperature 0.4) и `backgroundLlmConfig` (саммаризатор/стикеры,
   фикстура — `gemma3-1b`, temperature 0.2, maxTokens 512, профиль `AIR_GAP`).
 
-## 3. OpenAI-compatible адаптер — (план)
+## 3. OpenAI-compatible адаптер — реализован в `:core:engine-openai`
 
-Целевой модуль: `:core:engine-openai` (зависит от `:core:contracts`, `:core:model`,
-`:core:common`, `:core:security`). HTTP-клиент добавить в `libs.versions.toml` (OkHttp + SSE
-или Ktor, решение за вами; AGENTS.md §5). Классы-предложения: `OpenAiCompatibleLlmProvider :
-LlmProvider`, `OpenAiEmbeddingProvider : EmbeddingProvider`, `OpenAiSttProvider : SttProvider`,
-`OpenAiTtsProvider : TtsProvider`, `OpenAiModelCatalog : ModelCatalogRepository`-часть
-(`openAiModels`), `NetworkGateInterceptor` (Air-Gap + `network_log`, docs/09).
-Авторизация: `Authorization: Bearer <apiKey>`, ключ берётся из `SafeStorage` по
-`providerId` (поле `apiKey` в `LlmProviderConfig`/`OpenAiProvider` — только переходный
-контейнер из UI; в лог/БД не пишется). Кастомные `headers` из `OpenAiProvider.headers`/
-`LlmProviderConfig.headers` добавляются ко всем запросам; `timeoutSec` — на connect/read.
+Статус: E1 — модуль `android/core/engine-openai` (прод-зависимость `prodImplementation`),
+сетевой клиент OkHttp 4.12 (`okhttp`, `okhttp-sse`, тесты — `mockwebserver`) через
+`android/gradle/libs.versions.toml`. Зависит от `:core:contracts`, `:core:model`,
+`:core:common`, `:core:security`, `:core:database` (+ Hilt, coroutines, kotlinx-serialization).
+Фактические классы: `OpenAiCompatibleClient` (нормализация `baseUrl`, `Authorization: Bearer`
+из конфига/`SafeStorage`, кастомные `headers`, `timeoutSec`, отмена корутины закрывает
+соединение), `OpenAiLlmProvider : LlmProvider`, `OpenAiEmbeddingProvider : EmbeddingProvider`,
+`OpenAiSttProvider : SttProvider`, `OpenAiTtsProvider : TtsProvider`, `NetworkGate` +
+`NetworkPolicy`/`NetworkLogSink` (интерфейсы в `:core:contracts`), `RoomNetworkLogSink`
+(Room `network_log`), `InMemoryAiProviderConfigStore` (`AiProviderConfigStore` — in-memory до E2),
+Hilt-модуль `EngineOpenAiModule`. Контракты `LlmProvider`/`EmbeddingProvider`/`SttProvider`/
+`TtsProvider` в `ProdBindingsModule` переключаются на движок в E2. Air-Gap и `network_log` —
+docs/09 §2. Авторизация: `Authorization: Bearer <apiKey>`, ключ берётся из `SafeStorage` по
+`provider.<id>.apiKey` (fallback `<layer>.<id>.apiKey`, `llm.<id>.apiKey`), если
+`LlmProviderConfig.apiKey` пуст (поле — переходный контейнер из UI; в лог/БД не пишется).
+Кастомные `headers` из `OpenAiProvider.headers`/`LlmProviderConfig.headers` добавляются ко
+всем запросам; `timeoutSec` — на connect/read/write. Тексты ошибок прогоняются
+`SecretRedactor` и очищаются от точного значения ключа.
 
 ### 3.1. `GET {baseUrl}/models` → `/v1/models`
 
@@ -174,7 +182,10 @@ config.temperature, "max_tokens": config.maxTokens, "tools": [...]}` (tools — 
 - `messages`: `SYSTEM`/`USER`/`ASSISTANT` → `role: "system"|"user"|"assistant"`, `content: text`.
   `ChatRole.TOOL` → сообщение `{"role":"tool","tool_call_id":..., "content": resultJson}`;
   для `tool_calls` ассистента перед ним — `{"role":"assistant","content":null,"tool_calls":[
-  {"id":..., "type":"function","function":{"name":..., "arguments": "<json string>"}}]}`.
+  {"id":..., "type":"function","function":{"name":...,"arguments": "<json string>"}}]}`.
+  Примечание E1: в модели `ChatMessage` нет полей `tool_call_id`/`toolCalls`, поэтому для
+  `ChatRole.TOOL` используется `tool_call_id = turnId ?: id`; история tool_calls ассистента
+  в запрос не добавляется (потребует расширения модели в E3).
 - `tools`: `[{"type":"function","function":{"name":def.name,"description":def.description,
   "parameters": parseJson(def.parametersJsonSchema)}}]`.
 - Поток SSE: строки `data: {...}` до `data: [DONE]`. В `choices[0].delta`:
@@ -189,7 +200,9 @@ config.temperature, "max_tokens": config.maxTokens, "tools": [...]}` (tools — 
   невалидный JSON → `LlmStreamEvent.Error(message)` и завершение flow; частичный текст не
   терять (оркестратор сохраняет то, что пришло).
 - Отмена: отмена коллектора `Flow` должна закрывать соединение (`call.cancel()`).
-- `reasoning_content`/неизвестные поля — игнорировать.
+- `reasoning_content`/неизвестные поля — игнорировать. Реализация E1: не-stream ответ
+  (`application/json` вместо `text/event-stream`) разбирается как `choices[0].message` и
+  отдаётся `Token` + `Done`; пустой `id` tool call получает `call_<index+1>`.
 
 Спецификация OpenAI Chat Completions: `https://platform.openai.com/docs/api-reference/chat`;
 совместимость с OpenRouter/LM Studio проверяется через их `/v1` (fixtures `AiFixtures.providers`:
@@ -214,6 +227,9 @@ config.temperature, "max_tokens": config.maxTokens, "tools": [...]}` (tools — 
 confidence из `avg_logprob` если есть, иначе 0.9) и итоговый `SttEvent.Diarized` (если
 `settings.diarization`, роль по маршруту/спикеру — docs/05, docs/07) → закрытие flow.
 Используется при `SttSettings.engine == OPENAI_CLOUD` или `cloudFallback` в разрешённом профиле.
+Реализация E1: `startStreaming` читает PCM 16 кГц mono 16-bit LE из `PcmAudioSource`
+(`ChannelPcmAudioSource` для проводки), копит по `chunkMs`/VAD-паузе, отправляет WAV-чанки
+multipart и не шлёт чистую тишину при `vadEnabled`; ошибки → `SttEvent.Error`.
 
 ### 3.5. `POST {baseUrl}/audio/speech`
 
@@ -223,6 +239,9 @@ confidence из `avg_logprob` если есть, иначе 0.9) и итогов
 ~4 КБ с `sequence` и `isLast=true` на последнем; `sampleRate` фактический из заголовка
 (для `pcm` — 24000, если не согласовано иное). Ошибки → `Flow` с `AppResult`/исключением,
 которое перехватывает `TtsProvider`-обёртка и отдаёт `Error`-событие оркестратору.
+Реализация E1 (`OpenAiTtsProvider`): форматы `pcm`/`wav`/`mp3` (`wav` — sample rate из
+заголовка, 16-bit LE; `mp3` — `MediaExtractor`/`MediaCodec` только на Android, JVM-тесты
+только `pcm`/`wav`); `preview(voice)` склеивает чанки в один `AudioChunk(isLast=true)`.
 
 ## 4. LiteRT-LM (on-device) — (план)
 

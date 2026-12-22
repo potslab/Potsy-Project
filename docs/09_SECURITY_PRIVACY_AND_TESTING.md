@@ -69,20 +69,28 @@ STT/TTS/эмбеддинги, внешние MCP, веб-поиск, SIP/рас�
 LAN-адреса (RFC1918) считаются внешними, пока пользователь явно не пометил провайдера как
 «локальный LAN» (поле/настройка). Для MVP: loopback — можно; LAN/интернет — блок.
 
-Реализация (целевой модуль `:core:net`, план):
-- `NetworkGate` / `NetworkGateInterceptor` (OkHttp `Interceptor`; если Ktor — `HttpClient`
-  plugin): перед запросом получить хост; проверить `airGap`/профиль/политику; если запрещено
-  → не выполнять, записать `NetworkLogEntry(..., blockedByAirGap = true, purpose = "<операция>")`
-  и вернуть ошибку `BlockedByAirGapException` → адаптеры транслируют в `LlmStreamEvent.Error`/
-  `AppResult.Error("Air-Gap: запрос заблокирован (<host>)")`.
-- **Все** HTTP-клиенты приложения создаются через фабрику с этим interceptor'ом (OpenAI-
-  compatible, HF-загрузчик, MCP-клиент, веб-поиск, SIP-индикатор сети). Локальный MCP-сервер
-  (loopback) и `sherpa-onnx`/LiteRT — не сетевые.
+Реализация (E1 — `:core:engine-openai`; интерфейсы `NetworkPolicy`, `NetworkLogSink`,
+`NetworkLogRecord` — в `:core:contracts`):
+- `NetworkGate` (OkHttp-клиенты вызывают `ensureAllowed` до `newCall`; интерфейс
+  `NetworkPolicy.isAirGapEnabled()` учитывает `airGap == true` ИЛИ `routingProfile == AIR_GAP`):
+  проверяет хост; loopback (`127.0.0.0/8`, `localhost`, `::1`) разрешён; LAN (RFC1918) и
+  интернет блокируются, пока пользователь явно не разрешит LAN-хост (`lanAllowedFor`).
+  При запрете — ноль HTTP-запросов, запись `NetworkLogRecord(..., status = null,
+  latencyMs = 0, blocked = true, purpose = "<операция>")` и `BlockedByAirGapException`
+  → адаптеры транслируют в `LlmStreamEvent.Error`/`SttEvent.Error`/
+  `ProviderTestResult(ok=false, message="Air-Gap: запрос заблокирован (<host>)")`/
+  исключение потока TTS.
+- **Все** HTTP-клиенты приложения должны создаваться через фабрику с этим шлюзом (сейчас —
+  `OpenAiCompatibleClient`; будущие HF-загрузчик, MCP-клиент, веб-поиск, SIP-индикатор сети —
+  через `NetworkGate`). Локальный MCP-сервер (loopback) и `sherpa-onnx`/LiteRT — не сетевые.
 - Сетевой журнал: `network_log` (`NetworkLogEntity`, DAO `observeRecent(limit=100)`),
   поля `id, timestamp, host, method, path, provider, bytesOut, bytesIn, blockedByAirGap,
   purpose` (docs/03 §3.6; фикстура `SystemFixtures.networkLog` — 4 записи, включая
-  заблокированную `nl_3`). Писать **после** ответа/блокировки (или до + обновить); хосты/пути
-  без query-секретов (редакция `SecretRedactor`); лимит ~1000 записей (ротация).
+  заблокированную `nl_3`). Писать **после** ответа/блокировки/сбоя; хосты/пути без
+  query-секретов (редакция `SecretRedactor` + отрезание query/fragment); `status` и
+  `latencyMs` есть в `NetworkCallRecord`, в Room-схему не добавляются (версия БД не меняется).
+  Реализация — `RoomNetworkLogSink` (Room `network_log` DAO). Лимит ~1000 записей (ротация) —
+  в E2.
 - `SettingsRepository.setAirGap(enabled)` / `updatePrivacy(...)`: при включении — отменить
   активные облачные потоки (закрыть SSE/стримы), запретить новые; UI: индикатор/баннер
   «Air-Gap: только локально», `SystemFixtures.routingPolicy` для демо.

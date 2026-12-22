@@ -32,7 +32,7 @@ android {
 dependencies {
   implementation(project(":core:model"))
   implementation(project(":core:common"))
-  implementation(libs.androidx.room.runtime)
+  api(libs.androidx.room.runtime)
   implementation(libs.androidx.room.ktx)
   // Bundled SQLite (с FTS5): системный SQLite Android не содержит модуля fts5.
   implementation(libs.androidx.sqlite.bundled)
