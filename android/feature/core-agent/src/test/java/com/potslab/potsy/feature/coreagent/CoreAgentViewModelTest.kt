@@ -3,18 +3,28 @@ package com.potslab.potsy.feature.coreagent
 import com.google.common.truth.Truth.assertThat
 import com.potslab.potsy.core.common.AppDispatchers
 import com.potslab.potsy.core.common.FixedClockProvider
+import com.potslab.potsy.core.contracts.AgentOrchestrator
 import com.potslab.potsy.core.mock.agent.MockAgentOrchestrator
 import com.potslab.potsy.core.mock.fixtures.MockFixtures
 import com.potslab.potsy.core.mock.providers.MockModelCatalogRepository
 import com.potslab.potsy.core.mock.repositories.MockAgentRepository
 import com.potslab.potsy.core.mock.repositories.MockAiHubRepository
 import com.potslab.potsy.core.mock.repositories.MockStickerRepository
+import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AgentSource
 import com.potslab.potsy.core.model.AvatarState
+import com.potslab.potsy.core.model.CallDraft
+import com.potslab.potsy.core.model.ContextChip
 import com.potslab.potsy.core.model.RoutingProfile
 import com.potslab.potsy.core.model.StickerStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -49,7 +59,7 @@ class CoreAgentViewModelTest {
         viewModel =
             CoreAgentViewModel(
                 repository = agentRepository,
-                orchestrator = MockAgentOrchestrator(clock),
+                orchestrator = MockAgentOrchestrator(clock, agentRepository),
                 aiHub = aiHub,
                 stickerRepository = stickerRepository,
             )
@@ -179,5 +189,52 @@ class CoreAgentViewModelTest {
         assertThat(agentSourceLabel(AgentSource.LOCAL)).isEqualTo("LOCAL • LiteRT")
         assertThat(agentSourceLabel(AgentSource.CLOUD)).isEqualTo("CLOUD • OpenAI")
         assertThat(agentSourceLabel(null)).isEqualTo("LOCAL • LiteRT")
+    }
+
+    @Test
+    fun cancelledTurnResetsSendingState() = runTest(dispatcher) {
+        var turnJob: Job? = null
+        val orchestrator =
+            object : AgentOrchestrator {
+                override fun send(text: String, chips: List<ContextChip>): Flow<AgentEvent> =
+                    flow {
+                        turnJob = currentCoroutineContext()[Job]
+                        emit(
+                            AgentEvent.CallPreview(
+                                turnId = "turn_evt",
+                                draft = CallDraft(id = "draft_1", contactName = "Пряный", goal = "Бронь"),
+                                confirmationId = "conf_1",
+                            )
+                        )
+                        awaitCancellation()
+                    }
+
+                override fun confirmTool(callId: String): Flow<AgentEvent> = emptyFlow()
+
+                override fun cancelTurn(turnId: String) {
+                    turnJob?.cancel()
+                }
+
+                override fun askAbout(recordingId: String): Flow<AgentEvent> = emptyFlow()
+            }
+        val vm =
+            CoreAgentViewModel(
+                repository = agentRepository,
+                orchestrator = orchestrator,
+                aiHub = aiHub,
+                stickerRepository = stickerRepository,
+            )
+
+        vm.send("Закажи столик")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.sending).isTrue()
+        assertThat(vm.uiState.value.pendingCall).isNotNull()
+
+        vm.cancelCall()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.pendingCall).isNull()
+        assertThat(vm.uiState.value.sending).isFalse()
+        assertThat(vm.uiState.value.avatarState).isEqualTo(AvatarState.IDLE)
     }
 }

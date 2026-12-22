@@ -33,6 +33,7 @@ import com.potslab.potsy.core.model.StickerStatus
 import com.potslab.potsy.core.model.StickerType
 import com.potslab.potsy.core.model.TaskItem
 import com.potslab.potsy.core.model.ToolCallStatus
+import com.potslab.potsy.core.model.ToolCategory
 import com.potslab.potsy.core.model.ToolDefinition
 import com.potslab.potsy.core.model.ToolExecutionResult
 import com.potslab.potsy.core.model.ToolTrace
@@ -99,7 +100,7 @@ class DefaultAgentOrchestrator(
                 emit(AgentEvent.Error("turn_empty", "Пустое сообщение"))
                 return@flow
             }
-            val turnId = resolveTurnId(clean)
+            val turnId = nextTurnId()
             val job = currentCoroutineContext()[Job]
             val session =
                 TurnSession(
@@ -114,7 +115,7 @@ class DefaultAgentOrchestrator(
                 val userMessage = agentRepository.appendUserMessage(clean, turnId)
                 val messages = mutableListOf<ChatMessage>()
                 messages += systemMessage(turnId, clean, chips)
-                messages += historyFor(turnId)
+                messages += historyFor(excludeMessageId = userMessage.id)
                 messages +=
                     userMessage.copy(
                         role = ChatRole.USER,
@@ -372,6 +373,7 @@ class DefaultAgentOrchestrator(
                             turnId = session.turnId,
                             toolCalls = outcome.calls.map { ChatToolCall(it.id, it.name, it.argumentsJson) },
                         )
+                    session.toolCallsThisStep = 0
                     session.pendingToolCalls.addAll(outcome.calls)
                 }
             }
@@ -440,25 +442,26 @@ class DefaultAgentOrchestrator(
         session: TurnSession,
         call: ChatToolCall,
     ): Boolean {
-        val definition = findDefinition(call.name)
-        val args = parseArguments(call.argumentsJson)
-        if (definition == null) {
+        if (session.toolCallsThisStep >= MAX_TOOL_CALLS_PER_STEP || session.totalToolCalls >= MAX_TOOL_CALLS_PER_TURN) {
             val traceId = nextTraceId(session.turnId)
             val trace = startToolTrace(session, traceId, call.name, call.argumentsJson)
-            val result =
-                ToolExecutionResult(
-                    ok = false,
-                    outputJson = buildJsonObject {
-                        put("error", "unknown_tool")
-                        put("name", call.name)
+            val preview = "Превышен лимит вызовов инструментов (limit)"
+            finishToolTrace(session, trace, ToolCallStatus.FAILED, 0, preview)
+            session.messages +=
+                toolMessage(
+                    session,
+                    call,
+                    buildJsonObject {
+                        put("error", "limit")
+                        put("message", preview)
                     }.toString(),
-                    summary = "Инструмент «${call.name}» не найден",
                 )
-            finishToolTrace(session, trace, ToolCallStatus.FAILED, 0, result.summary)
-            session.messages += toolMessage(session, call, result.outputJson)
             persistTurn(session, TurnStatus.RUNNING)
             return false
         }
+        session.toolCallsThisStep++
+        session.totalToolCalls++
+        val args = parseArguments(call.argumentsJson)
         if (args == null) {
             val traceId = nextTraceId(session.turnId)
             val trace = startToolTrace(session, traceId, call.name, call.argumentsJson)
@@ -470,6 +473,41 @@ class DefaultAgentOrchestrator(
                         put("message", "Аргументы инструмента должны быть JSON-объектом")
                     }.toString(),
                     summary = "Некорректные аргументы: ожидается JSON-объект",
+                )
+            finishToolTrace(session, trace, ToolCallStatus.FAILED, 0, result.summary)
+            session.messages += toolMessage(session, call, result.outputJson)
+            persistTurn(session, TurnStatus.RUNNING)
+            return false
+        }
+        if (call.name == "web_search" && isAirGapActive()) {
+            val traceId = nextTraceId(session.turnId)
+            val trace = startToolTrace(session, traceId, call.name, call.argumentsJson)
+            val preview = "Веб-поиск запрещён в Air-Gap"
+            finishToolTrace(session, trace, ToolCallStatus.DENIED, 0, preview)
+            session.messages +=
+                toolMessage(
+                    session,
+                    call,
+                    buildJsonObject {
+                        put("error", "blocked_by_air_gap")
+                        put("message", preview)
+                    }.toString(),
+                )
+            persistTurn(session, TurnStatus.RUNNING)
+            return false
+        }
+        val definition = findDefinition(call.name)
+        if (definition == null) {
+            val traceId = nextTraceId(session.turnId)
+            val trace = startToolTrace(session, traceId, call.name, call.argumentsJson)
+            val result =
+                ToolExecutionResult(
+                    ok = false,
+                    outputJson = buildJsonObject {
+                        put("error", "unknown_tool")
+                        put("name", call.name)
+                    }.toString(),
+                    summary = "Инструмент «${call.name}» не найден",
                 )
             finishToolTrace(session, trace, ToolCallStatus.FAILED, 0, result.summary)
             session.messages += toolMessage(session, call, result.outputJson)
@@ -728,26 +766,35 @@ class DefaultAgentOrchestrator(
 
     private suspend fun executePhoneConfirm(draft: CallDraft): PhoneConfirmResult {
         return try {
-            when (val prepared = telephony.prepareCall(draft)) {
-                is AppResult.Error -> PhoneConfirmResult(false, "Звонок не подтверждён: ${prepared.message}", "", "")
-                is AppResult.Success ->
-                    when (val confirmed = telephony.confirmCall(prepared.value.id)) {
-                        is AppResult.Error ->
-                            PhoneConfirmResult(false, "Звонок не подтверждён: ${confirmed.message}", "", "")
-                        is AppResult.Success -> {
-                            val summary = "Звонок подтверждён: ${draft.contactName} — ${draft.goal}"
-                            val output =
-                                buildJsonObject {
-                                    put("confirmed", true)
-                                    put("callId", confirmed.value.id)
-                                    put("contact", draft.contactName)
-                                    put("goal", draft.goal)
-                                    put("state", confirmed.value.state.name)
-                                }.toString()
-                            PhoneConfirmResult(true, summary, output, summary)
+            withTimeout(TELEPHONY_TIMEOUT_MS) {
+                when (val prepared = telephony.prepareCall(draft)) {
+                    is AppResult.Error -> PhoneConfirmResult(false, "Звонок не подтверждён: ${prepared.message}", "", "")
+                    is AppResult.Success ->
+                        when (val confirmed = telephony.confirmCall(prepared.value.id)) {
+                            is AppResult.Error ->
+                                PhoneConfirmResult(false, "Звонок не подтверждён: ${confirmed.message}", "", "")
+                            is AppResult.Success -> {
+                                val summary = "Звонок подтверждён: ${draft.contactName} — ${draft.goal}"
+                                val output =
+                                    buildJsonObject {
+                                        put("confirmed", true)
+                                        put("callId", confirmed.value.id)
+                                        put("contact", draft.contactName)
+                                        put("goal", draft.goal)
+                                        put("state", confirmed.value.state.name)
+                                    }.toString()
+                                PhoneConfirmResult(true, summary, output, summary)
+                            }
                         }
-                    }
+                }
             }
+        } catch (e: TimeoutCancellationException) {
+            PhoneConfirmResult(
+                false,
+                "Звонок не подтверждён: таймаут (${TELEPHONY_TIMEOUT_MS / 1000} с)",
+                "",
+                "",
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: NotImplementedError) {
@@ -769,7 +816,7 @@ class DefaultAgentOrchestrator(
 
     private suspend fun executeToolSafely(name: String, args: Map<String, String>): ToolExecutionResult =
         try {
-            withTimeout(TOOL_TIMEOUT_MS) { tools.execute(name, args) }
+            withTimeout(toolTimeoutMs(name)) { tools.execute(name, args) }
         } catch (e: TimeoutCancellationException) {
             ToolExecutionResult(
                 ok = false,
@@ -909,22 +956,13 @@ class DefaultAgentOrchestrator(
         )
     }
 
-    private suspend fun resolveTurnId(text: String): String {
-        val now = clock.nowMillis()
-        val existing =
-            agentRepository.messages.value.lastOrNull { message ->
-                message.role == ChatRole.USER &&
-                    message.text == text &&
-                    !message.turnId.isNullOrBlank() &&
-                    now - message.timestamp in 0..UI_TURN_WINDOW_MS
-            }
-        return existing?.turnId ?: "turn_${now}_${turnCounter.incrementAndGet()}"
-    }
+    /** Уникальный durable-id хода: не зависит от сбрасываемого при перезапуске счётчика UI. */
+    private fun nextTurnId(): String = "turn_${clock.nowMillis()}_${turnCounter.incrementAndGet()}"
 
-    private fun historyFor(turnId: String): List<ChatMessage> =
+    private fun historyFor(excludeMessageId: String): List<ChatMessage> =
         agentRepository.messages.value
             .filter { it.role == ChatRole.USER || it.role == ChatRole.ASSISTANT }
-            .filter { it.text.isNotBlank() && it.turnId != turnId }
+            .filter { it.text.isNotBlank() && it.id != excludeMessageId }
             .takeLast(MAX_HISTORY_MESSAGES)
             .map { it.copy(isStreaming = false, toolCalls = emptyList(), toolCallId = null) }
 
@@ -973,6 +1011,21 @@ class DefaultAgentOrchestrator(
     private fun findDefinition(name: String): ToolDefinition? =
         tools.definitions().firstOrNull { it.name == name }
             ?: ProdToolDefinitions.byName[name]?.copy(permission = PermissionLevel.ASK)
+
+    private suspend fun isAirGapActive(): Boolean =
+        settings.privacy.value.airGap ||
+            settings.routingPolicy.value.profile == RoutingProfile.AIR_GAP ||
+            configStore.airGapEnabled() ||
+            configStore.routingProfile() == RoutingProfile.AIR_GAP
+
+    /** Таймаут инструмента: 30 с по умолчанию, 60 с для телефонии и сети (docs/06 §2.4). */
+    private fun toolTimeoutMs(name: String): Long {
+        val category =
+            tools.definitions().firstOrNull { it.name == name }?.category
+                ?: ProdToolDefinitions.byName[name]?.category
+        val network = category == ToolCategory.TELEPHONY || category == ToolCategory.WEB || name.startsWith("phone_")
+        return if (network) TELEPHONY_TIMEOUT_MS else TOOL_TIMEOUT_MS
+    }
 
     private fun registerPending(invocation: PendingInvocation) {
         pendingConfirmations[invocation.confirmationId] = invocation
@@ -1111,6 +1164,8 @@ class DefaultAgentOrchestrator(
         private val textParts: MutableList<String> = mutableListOf()
         var source: AgentSource? = null
         var steps: Int = 0
+        var toolCallsThisStep: Int = 0
+        var totalToolCalls: Int = 0
 
         fun addPart(text: String) {
             if (text.isNotEmpty()) textParts += text
@@ -1173,8 +1228,10 @@ class DefaultAgentOrchestrator(
         const val MAX_STEPS = 6
         const val MAX_HISTORY_MESSAGES = 12
         const val MAX_TOOL_OUTPUT_CHARS = 8_000
+        const val MAX_TOOL_CALLS_PER_STEP = 5
+        const val MAX_TOOL_CALLS_PER_TURN = 20
         const val TOOL_TIMEOUT_MS = 30_000L
-        const val UI_TURN_WINDOW_MS = 10_000L
+        const val TELEPHONY_TIMEOUT_MS = 60_000L
         val PHONE_REGEX = Regex("^[+0-9()\\-\\s]{5,20}$")
     }
 }

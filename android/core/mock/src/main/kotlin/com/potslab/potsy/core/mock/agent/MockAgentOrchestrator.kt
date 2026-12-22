@@ -2,6 +2,7 @@ package com.potslab.potsy.core.mock.agent
 
 import com.potslab.potsy.core.common.ClockProvider
 import com.potslab.potsy.core.contracts.AgentOrchestrator
+import com.potslab.potsy.core.contracts.AgentRepository
 import com.potslab.potsy.core.mock.fixtures.MockFixtures
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AgentSource
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.flow
  */
 class MockAgentOrchestrator @Inject constructor(
     private val clock: ClockProvider,
+    private val repository: AgentRepository,
 ) : AgentOrchestrator {
 
     private val turnCounter = AtomicInteger(0)
@@ -40,6 +42,7 @@ class MockAgentOrchestrator @Inject constructor(
     override fun send(text: String, chips: List<ContextChip>): Flow<AgentEvent> =
         flow {
             val turnId = "turn_${turnCounter.incrementAndGet()}"
+            if (text.isNotBlank()) repository.appendUserMessage(text.trim(), turnId)
             val lower = text.lowercase()
             when {
                 lower.contains("сравн") || lower.contains("таблиц") -> comparisonScenario(turnId, text, chips)

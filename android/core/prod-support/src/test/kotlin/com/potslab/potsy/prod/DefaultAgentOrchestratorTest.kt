@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.potslab.potsy.core.common.FixedClockProvider
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AgentSource
+import com.potslab.potsy.core.model.ChatMessage
 import com.potslab.potsy.core.model.ChatRole
 import com.potslab.potsy.core.model.LlmStreamEvent
 import com.potslab.potsy.core.model.PermissionLevel
@@ -13,6 +14,7 @@ import com.potslab.potsy.core.model.ToolCallStatus
 import com.potslab.potsy.core.model.ToolCategory
 import com.potslab.potsy.core.model.ToolDefinition
 import com.potslab.potsy.core.model.ToolExecutionResult
+import com.potslab.potsy.core.model.ToolTrace
 import com.potslab.potsy.core.model.TurnStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -430,5 +432,166 @@ class DefaultAgentOrchestratorTest {
         assertThat(orchestrator.activeProfile()).isEqualTo(RoutingProfile.CLOUD_LOCAL)
         settings.updatePrivacy(settings.privacy.value.copy(airGap = true))
         assertThat(orchestrator.activeProfile()).isEqualTo(RoutingProfile.AIR_GAP)
+    }
+
+    @Test
+    fun `previous session records are not overwritten and current message excluded from history by id`() =
+        runBlocking {
+            // Прошлая сессия: turn_1/turn_2 с сообщениями, ответом и трейсом.
+            repo.appendUserMessage("Старое сообщение", "turn_1")
+            repo.appendMessage(
+                ChatMessage(
+                    id = "local_turn_1",
+                    role = ChatRole.ASSISTANT,
+                    text = "Старый ответ",
+                    timestamp = 1_000L,
+                    source = AgentSource.LOCAL,
+                    turnId = "turn_1",
+                )
+            )
+            repo.upsertTrace(
+                ToolTrace(
+                    id = "tr_turn_1_1",
+                    turnId = "turn_1",
+                    name = "vault_search",
+                    summary = "Найдено заметок: 1",
+                    status = ToolCallStatus.SUCCEEDED,
+                    startedAt = 1_000L,
+                    durationMs = 10,
+                    resultPreview = "Найдено заметок: 1",
+                )
+            )
+            repo.appendUserMessage("Второе старое", "turn_2")
+
+            llm.enqueue(
+                LlmStreamEvent.Token("Новый ответ"),
+                LlmStreamEvent.Done("Новый ответ", AgentSource.LOCAL),
+            )
+            val first = orchestrator.send("Новое сообщение").toList()
+            val newTurnId = first.filterIsInstance<AgentEvent.Done>().single().turnId
+            assertThat(newTurnId).startsWith("turn_")
+            assertThat(newTurnId).isNotEqualTo("turn_1")
+            assertThat(newTurnId).isNotEqualTo("turn_2")
+
+            // Старые durable-записи целы: turn meta, assistant и трейс не перезаписаны.
+            val oldTurn = repo.turns.value.first { it.id == "turn_1" }
+            assertThat(oldTurn.userText).isEqualTo("Старое сообщение")
+            assertThat(repo.turns.value.map { it.id }).containsAtLeast("turn_1", "turn_2", newTurnId)
+            assertThat(repo.messages.value.first { it.id == "local_turn_1" }.text).isEqualTo("Старый ответ")
+            assertThat(repo.traces.value.first { it.id == "tr_turn_1_1" }.turnId).isEqualTo("turn_1")
+            assertThat(repo.messages.value.first { it.text == "Новое сообщение" }.turnId).isEqualTo(newTurnId)
+
+            // Второй send: история содержит прошлые сообщения и первый ход ровно по одному разу,
+            // текущее сообщение не дублируется.
+            llm.enqueue(
+                LlmStreamEvent.Token("Ответ два"),
+                LlmStreamEvent.Done("Ответ два", AgentSource.LOCAL),
+            )
+            orchestrator.send("Второе новое").toList()
+            assertThat(llm.requests).hasSize(2)
+            val history = llm.requests[1].messages.filter { it.role != ChatRole.SYSTEM }
+            val texts = history.map { it.text }
+            assertThat(texts.count { it == "Старое сообщение" }).isEqualTo(1)
+            assertThat(texts.count { it == "Старый ответ" }).isEqualTo(1)
+            assertThat(texts.count { it == "Новое сообщение" }).isEqualTo(1)
+            assertThat(texts.count { it == "Новый ответ" }).isEqualTo(1)
+            assertThat(texts.count { it == "Второе новое" }).isEqualTo(1)
+            assertThat(history.last().text).isEqualTo("Второе новое")
+            assertThat(repo.messages.value.count { it.text == "Второе новое" }).isEqualTo(1)
+            assertThat(repo.turns.value).hasSize(4)
+        }
+
+    @Test
+    fun `tool call limits are enforced per step and per turn`() = runBlocking {
+        tools.handler = { name, _ ->
+            if (name == "now") ToolExecutionResult(true, """{"date":"2026-12-22"}""", "ok") else tools.defaultResult
+        }
+        val calls =
+            (0 until 7).map { index -> LlmStreamEvent.ToolCallRequest("call_$index", "now", "{}") } +
+                LlmStreamEvent.Done("", AgentSource.LOCAL)
+        llm.enqueue(*calls.toTypedArray())
+        llm.enqueue(LlmStreamEvent.Token("Готово"), LlmStreamEvent.Done("Готово", AgentSource.LOCAL))
+
+        val events = orchestrator.send("Много вызовов").toList()
+
+        assertThat(tools.executed).hasSize(5)
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>()
+        assertThat(finished.filter { it.status == ToolCallStatus.FAILED }.map { it.resultPreview })
+            .containsExactly(
+                "Превышен лимит вызовов инструментов (limit)",
+                "Превышен лимит вызовов инструментов (limit)",
+            )
+        assertThat(events.last()).isInstanceOf(AgentEvent.Done::class.java)
+    }
+
+    @Test
+    fun `per turn tool call limit caps execution at twenty`() = runBlocking {
+        tools.handler = { name, _ ->
+            if (name == "now") ToolExecutionResult(true, """{"date":"2026-12-22"}""", "ok") else tools.defaultResult
+        }
+        // 4 шага по 5 вызовов = 20, затем 3 лишних на 5-м шаге, затем финальный ответ.
+        repeat(4) { step ->
+            val events =
+                (0 until 5).map { index -> LlmStreamEvent.ToolCallRequest("c_${step}_$index", "now", "{}") } +
+                    LlmStreamEvent.Done("", AgentSource.LOCAL)
+            llm.enqueue(*events.toTypedArray())
+        }
+        val extra =
+            (0 until 3).map { index -> LlmStreamEvent.ToolCallRequest("c_extra_$index", "now", "{}") } +
+                LlmStreamEvent.Done("", AgentSource.LOCAL)
+        llm.enqueue(*extra.toTypedArray())
+        llm.enqueue(LlmStreamEvent.Token("Конец"), LlmStreamEvent.Done("Конец", AgentSource.LOCAL))
+
+        val events = orchestrator.send("Лимит на ход").toList()
+
+        assertThat(tools.executed).hasSize(20)
+        val limited =
+            events
+                .filterIsInstance<AgentEvent.ToolFinished>()
+                .filter { it.status == ToolCallStatus.FAILED && it.resultPreview.contains("limit") }
+        assertThat(limited).hasSize(3)
+        assertThat(events.last()).isInstanceOf(AgentEvent.Done::class.java)
+    }
+
+    @Test
+    fun `web search in air gap is denied without confirmation`() = runBlocking {
+        settings.setPermission(ToolCategory.WEB, PermissionLevel.ASK)
+        settings.updatePrivacy(settings.privacy.value.copy(airGap = true))
+        llm.enqueue(
+            LlmStreamEvent.ToolCallRequest("call_web", "web_search", """{"query":"новости"}"""),
+            LlmStreamEvent.Done("", AgentSource.LOCAL),
+        )
+        llm.enqueue(LlmStreamEvent.Token("Запрещено"), LlmStreamEvent.Done("Запрещено", AgentSource.LOCAL))
+
+        val events = orchestrator.send("Поищи в интернете").toList()
+
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertThat(finished.status).isEqualTo(ToolCallStatus.DENIED)
+        assertThat(finished.resultPreview).contains("Air-Gap")
+        assertThat(finished.pendingConfirmation).isNull()
+        assertThat(tools.executed).isEmpty()
+        val toolMessage = llm.requests[1].messages.last { it.role == ChatRole.TOOL }
+        assertThat(toolMessage.text).contains("blocked_by_air_gap")
+        assertThat(events.last()).isInstanceOf(AgentEvent.Done::class.java)
+    }
+
+    @Test
+    fun `tool timeout marks trace failed and loop continues`() = runTest {
+        tools.handler = { _, _ ->
+            delay(31_000)
+            tools.defaultResult
+        }
+        llm.enqueue(
+            LlmStreamEvent.ToolCallRequest("call_now", "now", "{}"),
+            LlmStreamEvent.Done("", AgentSource.LOCAL),
+        )
+        llm.enqueue(LlmStreamEvent.Token("Не успел"), LlmStreamEvent.Done("Не успел", AgentSource.LOCAL))
+
+        val events = orchestrator.send("Который час?").toList()
+
+        val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
+        assertThat(finished.status).isEqualTo(ToolCallStatus.FAILED)
+        assertThat(finished.resultPreview).contains("Таймаут")
+        assertThat(events.last()).isInstanceOf(AgentEvent.Done::class.java)
     }
 }

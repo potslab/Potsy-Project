@@ -16,7 +16,6 @@ import com.potslab.potsy.core.model.ChatRole
 import com.potslab.potsy.core.model.ToolCallStatus
 import com.potslab.potsy.core.model.ToolTrace
 import com.potslab.potsy.core.model.TurnStatus
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
@@ -38,7 +37,6 @@ class ProdAgentRepository(
 ) : AgentRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
-    private val messageCounter = AtomicInteger(0)
 
     override val messages: StateFlow<List<ChatMessage>> =
         chatDao
@@ -75,26 +73,14 @@ class ProdAgentRepository(
 
     override suspend fun appendUserMessage(text: String, turnId: String): ChatMessage {
         val now = clock.nowMillis()
-        // UI (CoreAgentViewModel) уже пишет user-сообщение перед вызовом оркестратора;
-        // не плодим дубль, если тот же текст пришёл от соседнего turnId в пределах окна.
-        val latest = chatDao.latestUserMessage()
-        val duplicate =
-            latest != null &&
-                latest.role == ChatRole.USER.name &&
-                latest.text == text &&
-                now - latest.timestamp in 0..USER_DEDUPE_WINDOW_MS
         val message =
-            if (duplicate) {
-                latest.toModel()
-            } else {
-                ChatMessage(
-                    id = "msg_${now}_${messageCounter.incrementAndGet()}",
-                    role = ChatRole.USER,
-                    text = text,
-                    timestamp = now,
-                    turnId = turnId,
-                ).also { chatDao.upsert(it.toEntity()) }
-            }
+            ChatMessage(
+                id = "msg_${now}_${java.util.UUID.randomUUID().toString().take(8)}",
+                role = ChatRole.USER,
+                text = text,
+                timestamp = now,
+                turnId = turnId,
+            ).also { chatDao.upsert(it.toEntity()) }
         val turn =
             AgentTurn(
                 id = turnId,
@@ -211,6 +197,5 @@ class ProdAgentRepository(
         const val META_PREFIX = "__meta_"
         const val TURN_PREFIX = "${META_PREFIX}turn__:"
         const val ARTIFACT_PREFIX = "${META_PREFIX}artifact__:"
-        const val USER_DEDUPE_WINDOW_MS = 10_000L
     }
 }

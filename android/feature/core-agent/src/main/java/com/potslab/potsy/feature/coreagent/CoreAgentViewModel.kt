@@ -20,7 +20,6 @@ import com.potslab.potsy.core.model.Sticker
 import com.potslab.potsy.core.model.StickerStatus
 import com.potslab.potsy.core.model.ToolCallStatus
 import com.potslab.potsy.core.model.ToolTrace
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,7 +99,6 @@ class CoreAgentViewModel(
     private val _ui = MutableStateFlow(CoreAgentUiState(profile = aiHub.routingProfile.value))
     val uiState: StateFlow<CoreAgentUiState> = _ui.asStateFlow()
 
-    private val turnCounter = AtomicInteger(0)
     private var repoMessages: List<ChatMessage> = emptyList()
     private var repoTraces: List<ToolTrace> = emptyList()
     private var repoArtifacts: List<ArtifactCard> = emptyList()
@@ -174,7 +172,6 @@ class CoreAgentViewModel(
         val state = _ui.value
         val text = (textOverride ?: state.input).trim()
         if (text.isEmpty() || state.sending) return
-        val turnId = "ui_turn_${turnCounter.incrementAndGet()}"
         val chips = state.availableChips.filter { it.id in state.selectedChipIds }
         _ui.update {
             it.copy(
@@ -187,7 +184,6 @@ class CoreAgentViewModel(
             )
         }
         viewModelScope.launch {
-            repository.appendUserMessage(text, turnId)
             collectTurn(orchestrator.send(text, chips))
         }
     }
@@ -298,6 +294,13 @@ class CoreAgentViewModel(
         try {
             flow.collect { event -> handleEvent(event) { sawDone = true } }
         } catch (cancelled: CancellationException) {
+            // Оркестратор отменил сбор хода (cancelTurn): сбрасываем sending, иначе UI залипнет.
+            _ui.update { state ->
+                state.copy(
+                    sending = false,
+                    avatarState = if (state.error != null) AvatarState.OFFLINE_ERROR else AvatarState.IDLE,
+                )
+            }
             throw cancelled
         } catch (error: Throwable) {
             _ui.update {

@@ -7,6 +7,7 @@ import com.potslab.potsy.core.mock.agent.MockDeviceTools
 import com.potslab.potsy.core.mock.agent.MockMcpClient
 import com.potslab.potsy.core.mock.fixtures.MockFixtures
 import com.potslab.potsy.core.mock.fixtures.SystemFixtures
+import com.potslab.potsy.core.mock.repositories.MockAgentRepository
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.ArtifactType
 import com.potslab.potsy.core.model.CallState
@@ -19,7 +20,7 @@ import org.junit.Test
 
 class AgentOrchestratorTest {
 
-    private val orchestrator = MockAgentOrchestrator(testClock())
+    private val orchestrator = MockAgentOrchestrator(testClock(), MockAgentRepository(testClock()))
 
     @Test
     fun `call scenario emits tool traces, artifact, call preview, sticker proposal and done`() =

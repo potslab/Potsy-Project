@@ -280,6 +280,29 @@ class RoutingLlmProviderTest {
     }
 
     @Test
+    fun `blank main config uses local background config in HYBRID and CLOUD_LOCAL`() = runBlocking {
+        server.enqueue(sseResponse("Фон 1"))
+        server.enqueue(sseResponse("Фон 2"))
+        val store =
+            FakeConfigStore(
+                mainConfig = config(""),
+                backgroundConfig = config(localUrl()),
+                profile = RoutingProfile.HYBRID,
+            )
+        val provider = routing(store, FakeSettingsRepository())
+
+        val hybrid = provider.streamChat(messages(), emptyList(), LlmProviderConfig(baseUrl = "")).toList()
+        assertThat(hybrid.filterIsInstance<LlmStreamEvent.Done>().single().fullText).isEqualTo("Фон 1")
+        assertThat(hybrid.filterIsInstance<LlmStreamEvent.Done>().single().source).isEqualTo(AgentSource.LOCAL)
+
+        store.profile = RoutingProfile.CLOUD_LOCAL
+        val cloudLocal = provider.streamChat(messages(), emptyList(), LlmProviderConfig(baseUrl = "")).toList()
+        assertThat(cloudLocal.filterIsInstance<LlmStreamEvent.Done>().single().fullText).isEqualTo("Фон 2")
+        assertThat(cloudLocal.filterIsInstance<LlmStreamEvent.Done>().single().source).isEqualTo(AgentSource.LOCAL)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
     fun `isLocalEndpoint classifies local and external hosts`() {
         listOf(
             "http://localhost:11434/v1",

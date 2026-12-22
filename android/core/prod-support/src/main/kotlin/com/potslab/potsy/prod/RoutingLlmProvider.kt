@@ -147,7 +147,6 @@ class RoutingLlmProvider(
         policy: RoutingPolicy,
         input: LlmProviderConfig,
     ): List<LlmProviderConfig> {
-        if (input.baseUrl.isBlank()) return emptyList()
         val local = localConfig(input)
         val cloud = cloudConfig(policy, input)
         val cloudAllowed = policy.allowCloud && !(settings?.privacy?.value?.airGap == true)
@@ -161,7 +160,13 @@ class RoutingLlmProvider(
                 listOfNotNull(local, if (fallbackAllowed) cloud else null)
             }
             RoutingProfile.CLOUD_LOCAL, RoutingProfile.HYBRID -> {
-                val primary = if (isLocalEndpoint(input.baseUrl)) local else if (cloudAllowed) input else null
+                val primary =
+                    when {
+                        input.baseUrl.isNotBlank() && isLocalEndpoint(input.baseUrl) -> local
+                        input.baseUrl.isNotBlank() -> if (cloudAllowed) input else null
+                        // Пустой main-конфиг: используем локальный background-слой, если он настроен.
+                        else -> local ?: if (cloudAllowed) cloud else null
+                    }
                 listOfNotNull(primary)
             }
         }

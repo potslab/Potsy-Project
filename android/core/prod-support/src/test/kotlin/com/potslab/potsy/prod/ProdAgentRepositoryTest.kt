@@ -80,6 +80,20 @@ class ProdAgentRepositoryTest {
     }
 
     @Test
+    fun `identical user messages in same window are stored separately`() = runBlocking {
+        val repo = newRepo()
+        val first = repo.appendUserMessage("Привет", "turn_a")
+        val second = repo.appendUserMessage("Привет", "turn_b")
+        assertThat(first.id).isNotEqualTo(second.id)
+        val messages = repo.messages.awaitValue { it.size == 2 }
+        assertThat(messages.map { it.text }).containsExactly("Привет", "Привет")
+        assertThat(messages.map { it.turnId }).containsExactly("turn_a", "turn_b")
+        val turns = repo.turns.awaitValue { it.size == 2 }
+        assertThat(turns.map { it.id }).containsExactly("turn_a", "turn_b")
+        Unit
+    }
+
+    @Test
     fun `clearHistory wipes messages turns and traces`() = runBlocking {
         val repo = newRepo()
         repo.appendUserMessage("Задача", "turn_2")
