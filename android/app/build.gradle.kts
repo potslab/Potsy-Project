@@ -62,6 +62,7 @@ dependencies {
   implementation(project(":core:database"))
   add("demoImplementation", project(":core:mock"))
   add("prodImplementation", project(":core:engine-openai"))
+  add("prodImplementation", project(":core:prod-support"))
 
   implementation(project(":feature:pulse"))
   implementation(project(":feature:core-agent"))

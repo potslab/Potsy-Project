@@ -46,6 +46,9 @@ interface ToolCallDao {
     @Query("UPDATE tool_calls SET status = :status, resultJson = :resultJson, durationMs = :durationMs WHERE id = :id")
     suspend fun updateResult(id: String, status: String, resultJson: String?, durationMs: Long?)
 
+    @Query("DELETE FROM tool_calls")
+    suspend fun clear()
+
     @Query("SELECT COUNT(*) FROM tool_calls")
     suspend fun count(): Int
 }

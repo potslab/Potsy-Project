@@ -58,8 +58,7 @@ object EngineOpenAiModule {
 
     @Provides
     @Singleton
-    fun provideNetworkLogDao(@ApplicationContext context: Context): NetworkLogDao =
-        PotsyDatabase.build(context).networkLogDao()
+    fun provideNetworkLogDao(database: PotsyDatabase): NetworkLogDao = database.networkLogDao()
 
     @Provides
     @Singleton
@@ -68,14 +67,6 @@ object EngineOpenAiModule {
         clock: ClockProvider,
         redactor: SecretRedactor,
     ): NetworkLogSink = RoomNetworkLogSink(dao, clock, redactor)
-
-    /**
-     * In-memory конфигурация провайдеров до E2: E2 заменяет этот @Provides на постоянное
-     * хранилище (DataStore + SafeStorage).
-     */
-    @Provides
-    @Singleton
-    fun provideAiProviderConfigStore(): AiProviderConfigStore = InMemoryAiProviderConfigStore()
 
     @Provides
     @Singleton

@@ -85,6 +85,13 @@ interface NetworkLogDao {
     @Query("DELETE FROM network_log")
     suspend fun clear()
 
+    /** Ротация журнала: оставляет только [limit] самых свежих записей. */
+    @Query(
+        "DELETE FROM network_log WHERE id NOT IN " +
+            "(SELECT id FROM network_log ORDER BY timestamp DESC, id DESC LIMIT :limit)"
+    )
+    suspend fun pruneTo(limit: Int)
+
     @Query("SELECT COUNT(*) FROM network_log")
     suspend fun count(): Int
 }

@@ -71,6 +71,11 @@ class FakeNetworkLogDao : NetworkLogDao {
         inserted.clear()
     }
 
+    override suspend fun pruneTo(limit: Int) {
+        val keep = inserted.sortedByDescending { it.timestamp }.take(limit).toSet()
+        inserted.removeAll { it !in keep }
+    }
+
     override suspend fun count(): Int = inserted.size
 }
 

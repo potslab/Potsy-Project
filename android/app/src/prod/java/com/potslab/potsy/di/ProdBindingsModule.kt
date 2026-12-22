@@ -1,8 +1,14 @@
 package com.potslab.potsy.di
 
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import com.potslab.potsy.core.common.ClockProvider
+import com.potslab.potsy.core.common.DispatcherProvider
 import com.potslab.potsy.core.contracts.AgentOrchestrator
 import com.potslab.potsy.core.contracts.AgentRepository
 import com.potslab.potsy.core.contracts.AiHubRepository
+import com.potslab.potsy.core.contracts.AiProviderConfigStore
 import com.potslab.potsy.core.contracts.AudioPipelineService
 import com.potslab.potsy.core.contracts.CompanionBleClient
 import com.potslab.potsy.core.contracts.CompanionRepository
@@ -18,57 +24,194 @@ import com.potslab.potsy.core.contracts.StickerRepository
 import com.potslab.potsy.core.contracts.SttProvider
 import com.potslab.potsy.core.contracts.TtsProvider
 import com.potslab.potsy.core.contracts.VaultRepository
-import dagger.Binds
+import com.potslab.potsy.core.database.PotsyDatabase
+import com.potslab.potsy.core.database.dao.ChatMessageDao
+import com.potslab.potsy.core.database.dao.NetworkLogDao
+import com.potslab.potsy.core.database.dao.ToolCallDao
+import com.potslab.potsy.core.engine.openai.OpenAiEmbeddingProvider
+import com.potslab.potsy.core.engine.openai.OpenAiLlmProvider
+import com.potslab.potsy.core.engine.openai.OpenAiSttProvider
+import com.potslab.potsy.core.engine.openai.OpenAiTtsProvider
+import com.potslab.potsy.core.security.SafeStorage
+import com.potslab.potsy.prod.ProdAgentOrchestrator
+import com.potslab.potsy.prod.ProdAgentRepository
+import com.potslab.potsy.prod.ProdAiHubRepository
+import com.potslab.potsy.prod.ProdAiStore
+import com.potslab.potsy.prod.ProdAudioPipelineService
+import com.potslab.potsy.prod.ProdCompanionBleClient
+import com.potslab.potsy.prod.ProdCompanionRepository
+import com.potslab.potsy.prod.ProdDeviceTools
+import com.potslab.potsy.prod.ProdEmbeddingProvider
+import com.potslab.potsy.prod.ProdLlmProvider
+import com.potslab.potsy.prod.ProdMcpClient
+import com.potslab.potsy.prod.ProdModelCatalogRepository
+import com.potslab.potsy.prod.ProdPulseRepository
+import com.potslab.potsy.prod.ProdRagEngine
+import com.potslab.potsy.prod.ProdSettingsRepository
+import com.potslab.potsy.prod.ProdStickerRepository
+import com.potslab.potsy.prod.ProdSttProvider
+import com.potslab.potsy.prod.ProdTtsProvider
+import com.potslab.potsy.prod.ProdVaultRepository
+import com.potslab.potsy.prod.createProdDataStore
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Named
+import javax.inject.Qualifier
 import javax.inject.Singleton
 
+@Qualifier
+@Retention(AnnotationRetention.RUNTIME)
+annotation class ProdSettingsDataStore
+
 /**
- * Production-привязки: реальные движки ещё не подключены, поэтому каждый контракт
- * указывает на заглушку из [ProdStubs] с NotImplementedError("подключить движок: ...").
+ * Production-привязки: постоянные настройки/AI Hub/история агента на DataStore + Room,
+ * реальный OpenAI-compatible движок E1, безопасные реализации остальных контрактов
+ * (без NotImplementedError в геттерах/потоках).
  */
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class ProdBindingsModule {
+object ProdBindingsModule {
 
-    @Binds @Singleton abstract fun bindLlmProvider(impl: ProdLlmProvider): LlmProvider
+    @Provides
+    @Singleton
+    @ProdSettingsDataStore
+    fun provideProdDataStore(@ApplicationContext context: Context): DataStore<Preferences> = createProdDataStore(context)
 
-    @Binds @Singleton abstract fun bindEmbeddingProvider(impl: ProdEmbeddingProvider): EmbeddingProvider
+    @Provides
+    @Singleton
+    fun provideChatMessageDao(database: PotsyDatabase): ChatMessageDao = database.chatMessageDao()
 
-    @Binds @Singleton abstract fun bindSttProvider(impl: ProdSttProvider): SttProvider
+    @Provides
+    @Singleton
+    fun provideToolCallDao(database: PotsyDatabase): ToolCallDao = database.toolCallDao()
 
-    @Binds @Singleton abstract fun bindTtsProvider(impl: ProdTtsProvider): TtsProvider
+    @Provides
+    @Singleton
+    fun provideProdSettingsRepository(
+        @ProdSettingsDataStore dataStore: DataStore<Preferences>,
+        networkLogDao: NetworkLogDao,
+        clock: ClockProvider,
+        dispatchers: DispatcherProvider,
+    ): ProdSettingsRepository = ProdSettingsRepository(dataStore, networkLogDao, clock, dispatchers)
 
-    @Binds @Singleton abstract fun bindModelCatalogRepository(impl: ProdModelCatalogRepository): ModelCatalogRepository
+    @Provides
+    @Singleton
+    fun provideSettingsRepository(impl: ProdSettingsRepository): SettingsRepository = impl
 
-    @Binds @Singleton abstract fun bindAgentOrchestrator(impl: ProdAgentOrchestrator): AgentOrchestrator
+    @Provides
+    @Singleton
+    fun provideProdAiStore(
+        @ProdSettingsDataStore dataStore: DataStore<Preferences>,
+        safeStorage: SafeStorage,
+        settings: ProdSettingsRepository,
+        dispatchers: DispatcherProvider,
+    ): ProdAiStore = ProdAiStore(dataStore, safeStorage, settings, dispatchers)
 
-    @Binds @Singleton abstract fun bindMcpClient(impl: ProdMcpClient): McpClient
+    @Provides
+    @Singleton
+    fun provideAiProviderConfigStore(store: ProdAiStore): AiProviderConfigStore = store
 
-    @Binds @Singleton abstract fun bindDeviceTools(impl: ProdDeviceTools): DeviceTools
+    @Provides
+    @Singleton
+    fun provideLlmProvider(
+        openAi: OpenAiLlmProvider,
+        configStore: AiProviderConfigStore,
+    ): LlmProvider = ProdLlmProvider(openAi, configStore)
 
-    @Binds @Singleton abstract fun bindVaultRepository(impl: ProdVaultRepository): VaultRepository
+    @Provides
+    @Singleton
+    fun provideEmbeddingProvider(
+        openAi: OpenAiEmbeddingProvider,
+        configStore: AiProviderConfigStore,
+    ): EmbeddingProvider = ProdEmbeddingProvider(openAi, configStore)
 
-    @Binds @Singleton abstract fun bindRagEngine(impl: ProdRagEngine): RagEngine
+    @Provides
+    @Singleton
+    fun provideSttProvider(
+        openAi: OpenAiSttProvider,
+        configStore: AiProviderConfigStore,
+    ): SttProvider = ProdSttProvider(openAi, configStore)
 
-    @Binds @Singleton abstract fun bindAudioPipelineService(impl: ProdAudioPipelineService): AudioPipelineService
+    @Provides
+    @Singleton
+    fun provideTtsProvider(
+        openAi: OpenAiTtsProvider,
+        configStore: AiProviderConfigStore,
+    ): TtsProvider = ProdTtsProvider(openAi, configStore)
 
-    @Binds @Singleton abstract fun bindCompanionBleClient(impl: ProdCompanionBleClient): CompanionBleClient
+    @Provides
+    @Singleton
+    fun provideModelCatalogRepository(llm: LlmProvider): ModelCatalogRepository = ProdModelCatalogRepository(llm)
 
-    @Binds @Singleton abstract fun bindPulseRepository(impl: ProdPulseRepository): PulseRepository
+    @Provides
+    @Singleton
+    fun provideAiHubRepository(
+        store: ProdAiStore,
+        llm: LlmProvider,
+        clock: ClockProvider,
+        dispatchers: DispatcherProvider,
+    ): AiHubRepository = ProdAiHubRepository(store, llm, clock, dispatchers)
 
-    @Binds @Singleton abstract fun bindStickerRepository(impl: ProdStickerRepository): StickerRepository
+    @Provides
+    @Singleton
+    fun provideAgentRepository(
+        chatDao: ChatMessageDao,
+        toolCallDao: ToolCallDao,
+        clock: ClockProvider,
+        dispatchers: DispatcherProvider,
+    ): AgentRepository = ProdAgentRepository(chatDao, toolCallDao, clock, dispatchers)
 
-    @Binds @Singleton abstract fun bindAgentRepository(impl: ProdAgentRepository): AgentRepository
+    @Provides
+    @Singleton
+    fun provideAgentOrchestrator(aiHub: AiHubRepository): AgentOrchestrator = ProdAgentOrchestrator(aiHub)
 
-    @Binds @Singleton abstract fun bindAiHubRepository(impl: ProdAiHubRepository): AiHubRepository
+    @Provides
+    @Singleton
+    fun providePulseRepository(clock: ClockProvider, dispatchers: DispatcherProvider): PulseRepository =
+        ProdPulseRepository(clock, dispatchers)
 
-    @Binds @Singleton abstract fun bindCompanionRepository(impl: ProdCompanionRepository): CompanionRepository
+    @Provides
+    @Singleton
+    fun provideStickerRepository(clock: ClockProvider): StickerRepository = ProdStickerRepository(clock)
 
-    @Binds @Singleton abstract fun bindSettingsRepository(impl: ProdSettingsRepository): SettingsRepository
+    @Provides
+    @Singleton
+    fun provideVaultRepository(clock: ClockProvider): VaultRepository = ProdVaultRepository(clock)
+
+    @Provides
+    @Singleton
+    fun provideRagEngine(): RagEngine = ProdRagEngine()
+
+    @Provides
+    @Singleton
+    fun provideAudioPipelineService(dispatchers: DispatcherProvider): AudioPipelineService =
+        ProdAudioPipelineService(dispatchers)
+
+    @Provides
+    @Singleton
+    fun provideCompanionBleClient(clock: ClockProvider): ProdCompanionBleClient = ProdCompanionBleClient(clock)
+
+    @Provides
+    @Singleton
+    fun provideCompanionBleClientContract(impl: ProdCompanionBleClient): CompanionBleClient = impl
+
+    @Provides
+    @Singleton
+    fun provideCompanionRepository(
+        ble: ProdCompanionBleClient,
+        clock: ClockProvider,
+    ): CompanionRepository = ProdCompanionRepository(ble, clock)
+
+    @Provides
+    @Singleton
+    fun provideMcpClient(): McpClient = ProdMcpClient()
+
+    @Provides
+    @Singleton
+    fun provideDeviceTools(): DeviceTools = ProdDeviceTools()
 }
 
 @Module

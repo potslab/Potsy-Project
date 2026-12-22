@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!--
+    Cleartext разрешён платформой для локальных OpenAI-compatible серверов (Ollama/llama.cpp/
+    LM Studio на 10.0.2.2/LAN). ProdAiStore отклоняет http:// к внешним хостам — TLS обязателен
+    вне loopback/LAN (docs/09 §2).
+  -->
   <application
     android:name=".PotsyApplication"
     android:allowBackup="false"
     android:label="Potsy"
     android:supportsRtl="true"
+    android:usesCleartextTraffic="true"
     android:theme="@android:style/Theme.Material.NoActionBar">
     <activity
       android:name=".MainActivity"

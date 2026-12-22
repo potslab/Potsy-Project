@@ -172,5 +172,10 @@ class RoomNetworkLogSink(
                 purpose = redactor.redact(record.purpose),
             )
         )
+        dao.pruneTo(MAX_LOG_ENTRIES)
+    }
+
+    companion object {
+        const val MAX_LOG_ENTRIES = 1000
     }
 }
