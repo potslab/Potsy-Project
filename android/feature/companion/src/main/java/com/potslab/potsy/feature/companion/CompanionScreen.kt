@@ -313,7 +313,7 @@ private fun PreviewCard(state: CompanionUiState) {
                 preview.callParty?.let { party ->
                     PotsyBadge(text = "ЗВОНОК: $party · ${preview.callState?.name ?: "RINGING"}", color = colors.neonPulseMagenta)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     PotsyBadge(text = "аватар: ${preview.avatar.name}", color = avatarColor(preview.avatar, colors))
                     if (preview.stickerBadge > 0) PotsyBadge(text = "стикеры: ${preview.stickerBadge}", color = colors.neonAmber)
                     if (preview.unreadBadge > 0) PotsyBadge(text = "непрочитано: ${preview.unreadBadge}", color = colors.neonViolet)

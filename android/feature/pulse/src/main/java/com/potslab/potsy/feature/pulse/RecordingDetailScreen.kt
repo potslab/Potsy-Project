@@ -24,6 +24,7 @@ import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.components.PotsyChip
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsyTextField
@@ -390,6 +391,8 @@ private fun SpeakerRow(
             if (linkedContactId != null) {
                 PotsyBadge(text = "контакт ✓", color = colors.neonMint)
             }
+        }
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PotsyChip(
                 text = "✎ Имя",
                 selected = state.renamingSpeaker == speaker.name,
@@ -404,13 +407,13 @@ private fun SpeakerRow(
             )
         }
         if (state.renamingSpeaker == speaker.name) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PotsyTextField(
-                    value = state.renameDraft,
-                    onValueChange = onRenameDraftChange,
-                    modifier = Modifier.weight(1f),
-                    placeholder = "Имя спикера",
-                )
+            PotsyTextField(
+                value = state.renameDraft,
+                onValueChange = onRenameDraftChange,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "Имя спикера",
+            )
+            PotsyWrapRow {
                 PotsyButton(text = "Сохранить", onClick = onSaveRename, accent = colors.neonMint, filled = true)
                 PotsyButton(text = "Отмена", onClick = onCancelRename, accent = colors.textSecondary)
             }
@@ -423,11 +426,8 @@ private fun SpeakerRow(
                     color = colors.textSecondary,
                 )
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    state.contacts.take(3).forEach { contact ->
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.contacts.take(5).forEach { contact ->
                         PotsyChip(
                             text = contact.name,
                             selected = false,

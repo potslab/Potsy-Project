@@ -27,6 +27,7 @@ import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsySliderRow
 import com.potslab.potsy.core.designsystem.components.PotsySwitchRow
 import com.potslab.potsy.core.designsystem.components.PotsyTextField
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.GigaAmVariant
@@ -226,7 +227,7 @@ private fun ProviderCard(state: AiHubUiState, provider: OpenAiProvider, vm: AiHu
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PotsyButton(
                 text = if (state.testingProviderId == provider.id) "Проверка…" else "Тест",
                 onClick = { vm.testProvider(provider.id) },
@@ -448,7 +449,7 @@ private fun LiteRtModelCard(state: AiHubUiState, model: LiteRtModelInfo, vm: AiH
             DownloadRow(state = download, onPause = { vm.pauseDownload(model.id) }, onResume = { vm.resumeDownload(model.id) }, onDelete = { vm.deleteModel(model.id) })
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PotsyButton(text = "Скачать", onClick = { vm.downloadLiteRt(model) }, accent = colors.neonCyan, filled = true)
             PotsyButton(
                 text = if (state.benchmarkingId == model.id) "Бенчмарк…" else "Бенчмарк",
@@ -672,7 +673,7 @@ private fun SttVariantCard(state: AiHubUiState, variant: GigaAmVariant, active: 
             )
         }
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PotsyButton(text = "Скачать", onClick = { vm.downloadGigaAm(variant) }, accent = colors.neonMint, filled = true)
             PotsyButton(text = "Удалить", onClick = { vm.deleteModel(variant.id) }, accent = colors.danger)
         }
@@ -783,7 +784,7 @@ private fun PiperVoiceCard(state: AiHubUiState, voice: PiperVoice, active: Boole
             )
         }
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PotsyButton(
                 text = if (state.previewingVoice == voice.id) "Превью…" else "Превью",
                 onClick = { vm.previewVoice(voice) },

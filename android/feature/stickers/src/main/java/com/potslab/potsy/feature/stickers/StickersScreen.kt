@@ -34,6 +34,7 @@ import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.components.PotsyChip
 import com.potslab.potsy.core.designsystem.components.PotsyOptionRow
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
@@ -264,13 +265,12 @@ private fun StickerCard(sticker: Sticker, accent: Color) {
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(accent, accent.copy(alpha = 0.4f)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PotsyBadge(text = sticker.type.name, color = accent)
             Text(
                 text = sticker.type.label,
                 style = typography.monoMicro,
                 color = colors.textSecondary,
-                modifier = Modifier.weight(1f),
             )
             PotsyBadge(text = "уверенность ${(sticker.confidence * 100).toInt()}%", color = accent)
             PotsyBadge(text = sticker.status.label(), color = stickersStatusAccent(sticker.status, colors))
@@ -339,11 +339,7 @@ private fun StickerEditorCard(
             Text(text = "Источник: «$quote»", style = typography.monoMicro, color = colors.textMuted)
         }
         Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (sticker.status == StickerStatus.PENDING) {
                 PotsyButton(text = "Принять", onClick = onAccept, accent = colors.neonMint, filled = true)
                 PotsyButton(text = "Отклонить", onClick = onDecline, accent = colors.danger)
@@ -352,7 +348,6 @@ private fun StickerEditorCard(
             } else {
                 PotsyButton(text = "В архив", onClick = onArchive, accent = colors.neonAmber)
             }
-            Spacer(Modifier.weight(1f))
             PotsyButton(text = "Сохранить", onClick = onSave, accent = accent, filled = true)
         }
     }

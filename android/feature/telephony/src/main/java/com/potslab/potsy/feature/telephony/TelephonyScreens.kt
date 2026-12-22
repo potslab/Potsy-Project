@@ -225,7 +225,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                 accent = colors.neonAmber,
             )
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PotsyWrapRow {
                 PotsyButton(text = "Смоделировать входящий звонок (Курьер)", onClick = vm::simulateIncomingCall, accent = colors.neonAmber, filled = true)
             }
         }
@@ -240,7 +240,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PotsyWrapRow {
                 PotsyButton(text = "Подключить плагин", onClick = { vm.selectMode(CallMode.PLUGIN) }, accent = colors.neonViolet, filled = true)
                 PotsyButton(text = "Исходящий звонок", onClick = vm::prepareCall, accent = colors.neonCyan)
             }

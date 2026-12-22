@@ -43,6 +43,7 @@ import com.potslab.potsy.core.designsystem.components.AudioWaveform
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsySwitchRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
@@ -477,15 +478,10 @@ private fun RecordingFeedCard(recording: RecordingSession, onClick: () -> Unit) 
             playedColor = colors.neonCyan,
         )
         Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             recording.tags.take(3).forEach { tag ->
                 PotsyBadge(text = "#$tag", color = colors.textSecondary)
             }
-            Spacer(Modifier.weight(1f))
             if (recording.stickerCount > 0) {
                 PotsyBadge(text = "стикеров: ${recording.stickerCount}", color = colors.neonAmber)
             }
