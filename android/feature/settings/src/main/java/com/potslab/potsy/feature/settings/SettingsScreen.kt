@@ -20,10 +20,12 @@ import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
+import com.potslab.potsy.core.designsystem.components.PotsyChip
 import com.potslab.potsy.core.designsystem.components.PotsyOptionRow
 import com.potslab.potsy.core.designsystem.components.PotsySectionHeader
 import com.potslab.potsy.core.designsystem.components.PotsySwitchRow
 import com.potslab.potsy.core.designsystem.components.PotsyTextField
+import com.potslab.potsy.core.designsystem.components.PotsyWrapRow
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.model.McpServerConfig
@@ -220,14 +222,20 @@ private fun PermissionCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text = category.label, style = typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
-            PotsyBadge(text = level.label, color = levelColor(level, colors))
+            PotsyBadge(text = level.shortLabel(), color = levelColor(level, colors))
         }
-        PotsyOptionRow(
-            options = SettingsUiState.LEVELS.map { it.shortLabel() },
-            selectedIndex = SettingsUiState.LEVELS.indexOf(level),
-            onSelect = onSelect,
-            accent = levelColor(level, colors),
-        )
+        // Все 4 уровня в переносимых чипах: «Авто (чтение)» + «Спрашивать» + «Авто»
+        // не помещаются в одну строку 411dp и обрезались справа.
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SettingsUiState.LEVELS.forEachIndexed { index, option ->
+                PotsyChip(
+                    text = option.shortLabel(),
+                    selected = option == level,
+                    onClick = { onSelect(index) },
+                    accent = levelColor(option, colors),
+                )
+            }
+        }
     }
 }
 
