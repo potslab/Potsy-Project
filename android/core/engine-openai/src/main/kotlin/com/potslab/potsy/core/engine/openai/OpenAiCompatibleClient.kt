@@ -14,6 +14,7 @@ import com.potslab.potsy.core.security.SecretRedactor
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,9 @@ import okhttp3.RequestBody
 import okhttp3.Response
 
 internal val OpenAiJsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+/** Лимит ручных редиректов: один исходный запрос + до 5 переходов по 3xx. */
+private const val MAX_REDIRECTS = 5
 
 /** Параметры подключения OpenAI-compatible провайдера. */
 data class OpenAiEndpoint(
@@ -96,6 +100,9 @@ class OpenAiParseException(message: String) : IOException(message)
  * - Подставляет `Authorization: Bearer` из конфига или `SafeStorage`, кастомные заголовки,
  *   применяет `timeoutSec` на connect/read/write.
  * - Каждый вызов проходит через [NetworkGate] (Air-Gap, `network_log`).
+ * - Авто-редиректы OkHttp отключены: 3xx обрабатываются вручную, каждый хоп повторно проходит
+ *   [NetworkGate] и пишется в журнал; кросс-origin хоп не пересылает `Authorization` и
+ *   кастомные заголовки (лимит — [MAX_REDIRECTS] переходов).
  * - Отмена корутины отменяет OkHttp `Call` (закрывает соединение).
  * - Ключи и заголовки не логируются; все тексты ошибок проходят [SecretRedactor].
  */
@@ -163,20 +170,32 @@ class OpenAiCompatibleClient(
         body: RequestBody? = null,
         purpose: String,
     ): OpenAiHttpResponse {
-        val url = buildUrl(endpoint, path)
-        val upperMethod = method.uppercase()
-        networkGate.ensureAllowed(url, upperMethod, endpoint.providerId, purpose)
+        var url = buildUrl(endpoint, path)
+        var currentMethod = method.uppercase()
+        var currentBody = body
+        var includeSensitive = true
+        var redirects = 0
         val key = resolveApiKey(endpoint)
-        val request = buildRequest(endpoint, url, upperMethod, body, key)
-        val call = newHttpCall(endpoint, request)
-        val start = clock.nowMillis()
-        val bytesOut = body?.contentLength()?.takeIf { it >= 0 } ?: 0L
-        return try {
-            val raw = call.awaitRaw()
+        while (true) {
+            // Гейт проверяется на КАЖДЫЙ хоп: авто-редиректы OkHttp отключены в newHttpCall.
+            networkGate.ensureAllowed(url, currentMethod, endpoint.providerId, purpose)
+            val request = buildRequest(endpoint, url, currentMethod, currentBody, key, includeSensitive)
+            val call = newHttpCall(endpoint, request)
+            val start = clock.nowMillis()
+            val bytesOut = currentBody?.contentLength()?.takeIf { it >= 0 } ?: 0L
+            val raw = try {
+                call.awaitRaw()
+            } catch (e: CancellationException) {
+                call.cancel()
+                throw e
+            } catch (e: IOException) {
+                recordFailure(url, currentMethod, bytesOut, null, endpoint, purpose, start)
+                throw failureException(e, key, endpoint.timeoutSec, url)
+            }
             val latency = clock.nowMillis() - start
             networkGate.record(
                 NetworkCallRecord(
-                    method = upperMethod,
+                    method = currentMethod,
                     host = url.host,
                     path = url.encodedPath,
                     status = raw.code,
@@ -189,37 +208,27 @@ class OpenAiCompatibleClient(
                     bytesIn = raw.bytes.size.toLong(),
                 )
             )
+            val redirectUrl = if (isRedirect(raw.code)) redirectTarget(url, raw.location) else null
+            if (redirectUrl != null) {
+                if (redirects >= MAX_REDIRECTS) {
+                    throw OpenAiHttpException(raw.code, "Слишком много редиректов (лимит $MAX_REDIRECTS)")
+                }
+                val next = redirectRequest(raw.code, currentMethod, currentBody)
+                    ?: throw OpenAiHttpException(raw.code, "Редирект ${raw.code} требует повтора неповторяемого тела запроса")
+                includeSensitive = includeSensitive && sameOrigin(url, redirectUrl)
+                url = redirectUrl
+                currentMethod = next.first
+                currentBody = next.second
+                redirects++
+                continue
+            }
             if (raw.code !in 200..299) {
                 throw OpenAiHttpException(
                     raw.code,
                     errorMessage(raw.code, raw.message, raw.bytes.decodeToString(), key),
                 )
             }
-            OpenAiHttpResponse(raw.code, raw.contentType, raw.bytes)
-        } catch (e: CancellationException) {
-            call.cancel()
-            throw e
-        } catch (e: OpenAiHttpException) {
-            throw e
-        } catch (e: IOException) {
-            val latency = clock.nowMillis() - start
-            runCatching {
-                networkGate.record(
-                    NetworkCallRecord(
-                        method = upperMethod,
-                        host = url.host,
-                        path = url.encodedPath,
-                        status = null,
-                        latencyMs = latency,
-                        blocked = false,
-                        timestamp = clock.nowMillis(),
-                        provider = endpoint.providerId,
-                        purpose = purpose,
-                        bytesOut = bytesOut,
-                    )
-                )
-            }
-            throw failureException(e, key, endpoint.timeoutSec, url)
+            return OpenAiHttpResponse(raw.code, raw.contentType, raw.bytes)
         }
     }
 
@@ -228,6 +237,7 @@ class OpenAiCompatibleClient(
         val message: String,
         val contentType: String,
         val bytes: ByteArray,
+        val location: String?,
     )
 
     private suspend fun Call.awaitRaw(): RawHttp =
@@ -244,9 +254,10 @@ class OpenAiCompatibleClient(
                             val code = response.code
                             val message = response.message
                             val contentType = response.header("Content-Type").orEmpty()
+                            val location = response.header("Location")
                             val bytes = response.use { it.body?.bytes() ?: ByteArray(0) }
                             if (continuation.isActive) {
-                                continuation.resume(RawHttp(code, message, contentType, bytes))
+                                continuation.resume(RawHttp(code, message, contentType, bytes, location))
                             }
                         } catch (e: IOException) {
                             if (continuation.isActive) continuation.resumeWithException(e)
@@ -267,36 +278,70 @@ class OpenAiCompatibleClient(
         body: RequestBody? = null,
         purpose: String,
     ): Flow<OpenAiStreamItem> = channelFlow {
-        val url = buildUrl(endpoint, path)
-        val upperMethod = method.uppercase()
-        networkGate.ensureAllowed(url, upperMethod, endpoint.providerId, purpose)
         val key = resolveApiKey(endpoint)
-        val request = buildRequest(endpoint, url, upperMethod, body, key)
-        val call = newHttpCall(endpoint, request)
-        val start = clock.nowMillis()
-        val bytesOut = body?.contentLength()?.takeIf { it >= 0 } ?: 0L
+        val activeCall = AtomicReference<Call?>(null)
         val reader = launch(dispatchers.io) {
+            var url = buildUrl(endpoint, path)
+            var currentMethod = method.uppercase()
+            var currentBody = body
+            var includeSensitive = true
+            var redirects = 0
             var recorded = false
-            var status: Int? = null
+            var lastStatus: Int? = null
+            var call: Call? = null
+            var hopStart = 0L
+            var bytesOut = 0L
             try {
-                val response = call.execute()
-                status = response.code
-                val latency = clock.nowMillis() - start
-                networkGate.record(
-                    NetworkCallRecord(
-                        method = upperMethod,
-                        host = url.host,
-                        path = url.encodedPath,
-                        status = response.code,
-                        latencyMs = latency,
-                        blocked = false,
-                        timestamp = clock.nowMillis(),
-                        provider = endpoint.providerId,
-                        purpose = purpose,
-                        bytesOut = bytesOut,
+                val response: Response
+                while (true) {
+                    // Гейт проверяется на КАЖДЫЙ хоп: авто-редиректы OkHttp отключены в newHttpCall.
+                    networkGate.ensureAllowed(url, currentMethod, endpoint.providerId, purpose)
+                    val request = buildRequest(endpoint, url, currentMethod, currentBody, key, includeSensitive)
+                    val hopCall = newHttpCall(endpoint, request)
+                    call = hopCall
+                    activeCall.set(hopCall)
+                    recorded = false
+                    lastStatus = null
+                    hopStart = clock.nowMillis()
+                    bytesOut = currentBody?.contentLength()?.takeIf { it >= 0 } ?: 0L
+                    val hopResponse = hopCall.execute()
+                    val latency = clock.nowMillis() - hopStart
+                    lastStatus = hopResponse.code
+                    networkGate.record(
+                        NetworkCallRecord(
+                            method = currentMethod,
+                            host = url.host,
+                            path = url.encodedPath,
+                            status = hopResponse.code,
+                            latencyMs = latency,
+                            blocked = false,
+                            timestamp = clock.nowMillis(),
+                            provider = endpoint.providerId,
+                            purpose = purpose,
+                            bytesOut = bytesOut,
+                        )
                     )
-                )
-                recorded = true
+                    recorded = true
+                    val hopCode = hopResponse.code
+                    val redirectUrl =
+                        if (isRedirect(hopCode)) redirectTarget(url, hopResponse.header("Location")) else null
+                    if (redirectUrl != null) {
+                        hopResponse.close()
+                        if (redirects >= MAX_REDIRECTS) {
+                            throw OpenAiHttpException(hopCode, "Слишком много редиректов (лимит $MAX_REDIRECTS)")
+                        }
+                        val next = redirectRequest(hopCode, currentMethod, currentBody)
+                            ?: throw OpenAiHttpException(hopCode, "Редирект $hopCode требует повтора неповторяемого тела запроса")
+                        includeSensitive = includeSensitive && sameOrigin(url, redirectUrl)
+                        url = redirectUrl
+                        currentMethod = next.first
+                        currentBody = next.second
+                        redirects++
+                        continue
+                    }
+                    response = hopResponse
+                    break
+                }
                 try {
                     if (!response.isSuccessful) {
                         val errorText = response.body?.string().orEmpty()
@@ -331,33 +376,21 @@ class OpenAiCompatibleClient(
                     response.close()
                 }
             } catch (e: CancellationException) {
-                call.cancel()
+                call?.cancel()
                 throw e
+            } catch (e: BlockedByAirGapException) {
+                close(e)
+            } catch (e: OpenAiHttpException) {
+                close(e)
             } catch (e: Throwable) {
                 if (!recorded) {
-                    val latency = clock.nowMillis() - start
-                    runCatching {
-                        networkGate.record(
-                            NetworkCallRecord(
-                                method = upperMethod,
-                                host = url.host,
-                                path = url.encodedPath,
-                                status = status,
-                                latencyMs = latency,
-                                blocked = false,
-                                timestamp = clock.nowMillis(),
-                                provider = endpoint.providerId,
-                                purpose = purpose,
-                                bytesOut = bytesOut,
-                            )
-                        )
-                    }
+                    recordFailure(url, currentMethod, bytesOut, lastStatus, endpoint, purpose, hopStart)
                 }
                 close(failureException(e, key, endpoint.timeoutSec, url))
             }
         }
         awaitClose {
-            call.cancel()
+            activeCall.get()?.cancel()
             reader.cancel()
         }
     }
@@ -376,14 +409,17 @@ class OpenAiCompatibleClient(
         method: String,
         body: RequestBody?,
         key: String,
+        includeSensitive: Boolean = true,
     ): Request {
         val builder = Request.Builder().url(url).method(method, body)
-        endpoint.headers.forEach { (name, value) ->
-            if (name.isNotBlank()) builder.header(name, value)
+        if (includeSensitive) {
+            endpoint.headers.forEach { (name, value) ->
+                if (name.isNotBlank()) builder.header(name, value)
+            }
+            val hasAuth = endpoint.headers.keys.any { it.equals("Authorization", ignoreCase = true) }
+            if (!hasAuth && key.isNotBlank()) builder.header("Authorization", "Bearer $key")
         }
-        val hasAuth = endpoint.headers.keys.any { it.equals("Authorization", ignoreCase = true) }
-        if (!hasAuth && key.isNotBlank()) builder.header("Authorization", "Bearer $key")
-        val hasAccept = endpoint.headers.keys.any { it.equals("Accept", ignoreCase = true) }
+        val hasAccept = includeSensitive && endpoint.headers.keys.any { it.equals("Accept", ignoreCase = true) }
         if (!hasAccept) builder.header("Accept", "application/json")
         return builder.build()
     }
@@ -395,8 +431,64 @@ class OpenAiCompatibleClient(
             .readTimeout(timeout, TimeUnit.SECONDS)
             .writeTimeout(timeout, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
+            // Редиректы — вручную в execute/stream, чтобы каждый хоп прошёл NetworkGate и network_log.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
         return client.newCall(request)
+    }
+
+    private suspend fun recordFailure(
+        url: HttpUrl,
+        method: String,
+        bytesOut: Long,
+        status: Int?,
+        endpoint: OpenAiEndpoint,
+        purpose: String,
+        start: Long,
+    ) {
+        runCatching {
+            networkGate.record(
+                NetworkCallRecord(
+                    method = method,
+                    host = url.host,
+                    path = url.encodedPath,
+                    status = status,
+                    latencyMs = clock.nowMillis() - start,
+                    blocked = false,
+                    timestamp = clock.nowMillis(),
+                    provider = endpoint.providerId,
+                    purpose = purpose,
+                    bytesOut = bytesOut,
+                )
+            )
+        }
+    }
+
+    private fun isRedirect(code: Int): Boolean =
+        code == 301 || code == 302 || code == 303 || code == 307 || code == 308
+
+    private fun sameOrigin(a: HttpUrl, b: HttpUrl): Boolean =
+        a.scheme == b.scheme && a.host == b.host && a.port == b.port
+
+    /** Абсолютный http(s)-адрес следующего хопа; null — редирект невалиден/отсутствует. */
+    private fun redirectTarget(currentUrl: HttpUrl, location: String?): HttpUrl? {
+        val raw = location?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val resolved = currentUrl.resolve(raw) ?: return null
+        if (resolved.scheme != "http" && resolved.scheme != "https") return null
+        return resolved
+    }
+
+    /** Метод и тело следующего хопа по RFC 9110; null — тело неповторяемо. */
+    private fun redirectRequest(
+        status: Int,
+        method: String,
+        body: RequestBody?,
+    ): Pair<String, RequestBody?>? = when (status) {
+        303 -> (if (method == "HEAD") "HEAD" else "GET") to null
+        301, 302 -> if (method == "POST") "GET" to null else method to body
+        else -> if (body != null && body.isOneShot()) null else method to body
     }
 
     private fun errorMessage(code: Int, message: String, body: String, key: String): String {

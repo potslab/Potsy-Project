@@ -152,7 +152,10 @@ UI (`AiHubRepository`) дополнительно умеет `importLocalModel(u
 `:core:common`, `:core:security`, `:core:database` (+ Hilt, coroutines, kotlinx-serialization).
 Фактические классы: `OpenAiCompatibleClient` (нормализация `baseUrl`, `Authorization: Bearer`
 из конфига/`SafeStorage`, кастомные `headers`, `timeoutSec`, отмена корутины закрывает
-соединение), `OpenAiLlmProvider : LlmProvider`, `OpenAiEmbeddingProvider : EmbeddingProvider`,
+соединение; авто-редиректы OkHttp отключены — 3xx обрабатываются вручную с проверкой
+`NetworkGate` и записью в журнал на каждый хоп, кросс-origin хоп не пересылает секретные
+заголовки, лимит 5 переходов), `OpenAiLlmProvider : LlmProvider`,
+`OpenAiEmbeddingProvider : EmbeddingProvider`,
 `OpenAiSttProvider : SttProvider`, `OpenAiTtsProvider : TtsProvider`, `NetworkGate` +
 `NetworkPolicy`/`NetworkLogSink` (интерфейсы в `:core:contracts`), `RoomNetworkLogSink`
 (Room `network_log`), `InMemoryAiProviderConfigStore` (`AiProviderConfigStore` — in-memory до E2),

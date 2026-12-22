@@ -70,12 +70,16 @@ LAN-адреса (RFC1918) считаются внешними, пока пол�
 «локальный LAN» (поле/настройка). Для MVP: loopback — можно; LAN/интернет — блок.
 
 Реализация (E1 — `:core:engine-openai`; интерфейсы `NetworkPolicy`, `NetworkLogSink`,
-`NetworkLogRecord` — в `:core:contracts`):
+data class `NetworkCallRecord` — в `:core:contracts`):
 - `NetworkGate` (OkHttp-клиенты вызывают `ensureAllowed` до `newCall`; интерфейс
   `NetworkPolicy.isAirGapEnabled()` учитывает `airGap == true` ИЛИ `routingProfile == AIR_GAP`):
   проверяет хост; loopback (`127.0.0.0/8`, `localhost`, `::1`) разрешён; LAN (RFC1918) и
   интернет блокируются, пока пользователь явно не разрешит LAN-хост (`lanAllowedFor`).
-  При запрете — ноль HTTP-запросов, запись `NetworkLogRecord(..., status = null,
+  Автоматические HTTP-редиректы в OkHttp-клиенте отключены (`followRedirects=false`,
+  `followSslRedirects=false`); 3xx обрабатываются вручную: каждый хоп повторно проходит
+  `ensureAllowed` (при запрете — блок и ноль запросов на целевой хост) и пишется в журнал;
+  кросс-origin хоп не пересылает `Authorization` и кастомные заголовки, лимит — 5 редиректов.
+  При запрете — ноль HTTP-запросов, запись `NetworkCallRecord(..., status = null,
   latencyMs = 0, blocked = true, purpose = "<операция>")` и `BlockedByAirGapException`
   → адаптеры транслируют в `LlmStreamEvent.Error`/`SttEvent.Error`/
   `ProviderTestResult(ok=false, message="Air-Gap: запрос заблокирован (<host>)")`/
