@@ -365,6 +365,19 @@ void PotsyBle::forget() {
   drop_link("forgotten");
 }
 
+void PotsyBle::reject_pairing() {
+  // PAIR_REJECT arrives after the LE SC passkey exchange, so the SMP bond is
+  // already persisted on both sides. Wipe the local record (and the NVS flag)
+  // or the next pairing attempt would silently encrypt with the old LTK.
+  if (nimble_inited_) ble_store_clear();
+  clear_bond();
+  pairing_ = false;
+  s_passkey = 0;
+  s_passkey_valid = false;
+  drop_link("pairing rejected");
+  ESP_LOGI(TAG, "pairing rejected: SMP bond cleared");
+}
+
 void PotsyBle::start_nimble() {
   if (nimble_inited_) return;
   const esp_err_t err = nimble_port_init();

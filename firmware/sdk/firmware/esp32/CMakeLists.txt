@@ -32,9 +32,10 @@ endif()
 # The firmware version: reported to Hermes and written into the image, where
 # `hermes gadget update` reads it. Override with -DPROJECT_VER=...
 if(NOT DEFINED PROJECT_VER)
-    # Keep Major.Minor in step with plugin/pyproject.toml so `hermes herpots devices` names
-    # the build a user is running; the patch counter marks firmware-only fixes.
-    set(PROJECT_VER "0.7.1")
+    # Potsy Link v1 firmware version (docs/08 §2): the app descriptor, the
+    # boot log and kFirmwareVersion in core/include/hg/potsy_link.hpp must
+    # all report the same value.
+    set(PROJECT_VER "0.1.0")
 endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

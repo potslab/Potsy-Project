@@ -213,6 +213,7 @@ void run() {
   g_app.set_ota_info(next ? next->size : 0, running ? running->label : "ota_0");
   g_app.on_reboot = [] { esp_restart(); };
   g_app.on_forget_bond = [] { g_ble.forget(); };
+  g_app.on_pair_reject = [] { g_ble.reject_pairing(); };
   g_app.on_alert = [] {
     static const hg::Tone kAlert[] = {{880, 70, 30, 8000}, {1320, 90, 0, 8000}};
     const std::vector<int16_t> pcm = hg::synth_tones(kAlert, 2, kSpeakerRate, 0);

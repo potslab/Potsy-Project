@@ -191,7 +191,9 @@ SMP: устройство `DISPLAY_ONLY`, Android `KeyboardDisplay` → LE Secur
 5. Устройство шлёт `CTRL.PAIR_HELLO [deviceId 6Б][код 6 ASCII]`; приложение сверяет
    код/`deviceId`, запоминает адрес и `deviceId` и отвечает
    `CTRL.PAIR_ACCEPT [deviceId 6Б]` (чужой `deviceId` игнорируется). На
-   `PAIR_REJECT` (пусто) окно закрывается, bond не сохраняется.
+   `PAIR_REJECT` (пусто) окно закрывается, устройство стирает уже сохранённый
+   SMP-bond и флаг `potsy_bonded`, рвёт ногу и уходит в `OFFLINE`; повторная
+   привязка начинается с нового окна и нового кода (старый LTK не используется).
 6. На `PAIR_ACCEPT` устройство пишет `potsy_bonded=1` в NVS, переходит в `LINKED` и
    сразу шлёт `CTRL.PING`. Телефон отвечает `CTRL.PONG [seq:u32]` и далее шлёт
    `TIME_SYNC`, `UI_STATE`, `CHAT_STREAM`, `STICKER_ALERT`, `CALL_STATE`; устройство
@@ -220,12 +222,13 @@ cmake --build build/host -j8
 ctest --test-dir build/host --output-on-failure
 ```
 
-`hg_potsy_tests` (`tests/test_potsy_link.cpp`, 25 кейсов) — фрейминг `[len u16le]`,
+`hg_potsy_tests` (`tests/test_potsy_link.cpp`, 27 кейсов) — фрейминг `[len u16le]`,
 нулевая длина/resync, побайтовая сборка, граница MTU и 2048-байтный JSON, все
 CTRL-опкоды и отказы парсеров (включая диапазоны enum), JSON-схемы `UI_STATE`/
 `CHAT_STREAM`/`STICKER_ALERT`/`OTA_CTRL`, deviceId и код привязки, жесты
 (click/double/long/hold), кнопочная таблица всех экранов, офлайн-демо и
-PTT-подсказка, привязка (HELLO/ACCEPT/REJECT/bond/PING/переподключение без кода),
+PTT-подсказка, привязка (HELLO/ACCEPT/REJECT с очисткой bond/PING/переподключение без
+кода), `UI_STATE` без `screen` не сбрасывает текущий экран,
 чат/стикер/звонок/OTA, mute и `PTT_STATE CANCEL` при завершении звонка, писк
 `on_alert` на переходе в Call/Stickers, локализация RU-демо из NVS и переключение
 языка в меню, меню и NVS, рендер всех экранов 240×240. Те же Potsy Link-кейсы

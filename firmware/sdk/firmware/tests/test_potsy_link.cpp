@@ -299,6 +299,16 @@ TEST("potsy json: UI_STATE per §4.3") {
   CHECK(m.subtitle.empty());
   CHECK_EQ(m.badge_stickers, 2);
   CHECK_EQ(m.badge_unread, 1);
+  CHECK(m.has_screen);
+
+  // A UI_STATE without "screen" does not invent one (absent = keep screen).
+  UiStateMsg no_screen;
+  CHECK(parse_ui_state("{\"avatar\":\"speaking\",\"battery\":80}", no_screen, &err));
+  CHECK(no_screen.valid);
+  CHECK(!no_screen.has_screen);
+  CHECK(no_screen.screen.empty());
+  CHECK(no_screen.has_battery);
+  CHECK_EQ(no_screen.battery, 80);
 
   UiStateMsg bad;
   CHECK(!parse_ui_state("{not json", bad, &err));
@@ -617,6 +627,28 @@ TEST("potsy pairing: code, PAIR_HELLO, accept/reject, bond in storage") {
   CHECK(!c.pairing_active());
 }
 
+TEST("potsy pairing: PAIR_REJECT clears bond and fires on_pair_reject") {
+  FakeStorage st;
+  st.kv["potsy_bonded"] = "1";  // a bond flag from an earlier pairing
+  App a;
+  a.attach_storage(&st);
+  a.set_device_id(kDev);
+  a.tick(1000);
+  CHECK(a.bonded());
+  a.begin_pairing(1000);
+  a.on_link_up(false);
+  a.take_out();  // drop PAIR_HELLO
+  int rejected = 0;
+  a.on_pair_reject = [&rejected] { ++rejected; };
+  const std::vector<uint8_t> rej = {kPairReject};
+  feed_ctrl(a, rej);
+  CHECK_EQ(rejected, 1);
+  CHECK(!a.pairing_active());
+  CHECK(!a.bonded());
+  CHECK(a.link() == LinkState::Offline);
+  CHECK_EQ(st.kv["potsy_bonded"], std::string("0"));
+}
+
 TEST("potsy chat stream: bubbles, source, tool and error") {
   FakeStorage st;
   App a = linked_app(st);
@@ -763,6 +795,20 @@ TEST("potsy UI_STATE: phone drives screen, avatar, clock, battery") {
   feed(a, Channel::UiState, "{\"screen\":\"agent\",\"avatar\":\"thinking\",\"link\":\"linked\"}");
   CHECK(a.screen() == Screen::Agent);
   CHECK(a.avatar() == Avatar::Thinking);
+}
+
+TEST("potsy UI_STATE: missing or unknown screen keeps the current screen") {
+  FakeStorage st;
+  App a = linked_app(st);
+  feed(a, Channel::UiState, "{\"screen\":\"stickers\",\"avatar\":\"idle\",\"link\":\"linked\"}");
+  CHECK(a.screen() == Screen::Stickers);
+  // No screen field: the screen stays, the other fields still apply.
+  feed(a, Channel::UiState, "{\"avatar\":\"speaking\",\"battery\":80}");
+  CHECK(a.screen() == Screen::Stickers);
+  CHECK(a.avatar() == Avatar::Speaking);
+  // Unknown screen name is ignored as well.
+  feed(a, Channel::UiState, "{\"screen\":\"bogus\",\"avatar\":\"idle\"}");
+  CHECK(a.screen() == Screen::Stickers);
 }
 
 TEST("potsy present stickers and empty id clears") {

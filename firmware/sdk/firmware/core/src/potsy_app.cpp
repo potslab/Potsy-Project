@@ -739,7 +739,11 @@ void App::handle_ctrl_msg(const CtrlMsg& m, uint32_t now) {
     case kPairReject:
       if (pairing_) {
         pairing_ = false;
-        if (link_ == LinkState::Pairing) link_ = LinkState::Offline;
+        set_bonded(false);
+        if (link_ == LinkState::Pairing || link_ == LinkState::Linked) link_ = LinkState::Offline;
+        // The LE SC bond already exists in the SMP store at this point; wipe
+        // it too, otherwise a retry would encrypt with the old LTK, no code.
+        if (on_pair_reject) on_pair_reject();
         show_toast(tr("Pairing rejected", "Привязка отклонена"), now, 2000);
       }
       break;
@@ -785,11 +789,15 @@ void App::handle_ui_state(std::string_view text) {
   badge_unread_ = m.badge_unread;
   if (m.has_clock) set_time(m.epoch, m.tz_min);
   const Screen before = screen_;
-  if (m.screen == "idle") set_screen(Screen::Idle);
-  else if (m.screen == "agent") set_screen(Screen::Agent);
-  else if (m.screen == "stickers") set_screen(Screen::Stickers);
-  else if (m.screen == "call") set_screen(Screen::Call);
-  else if (m.screen == "menu") set_screen(Screen::Menu);
+  // Only an explicitly present, known screen moves the UI; a UI_STATE
+  // without "screen" (or with an unknown name) keeps the current screen.
+  if (m.has_screen) {
+    if (m.screen == "idle") set_screen(Screen::Idle);
+    else if (m.screen == "agent") set_screen(Screen::Agent);
+    else if (m.screen == "stickers") set_screen(Screen::Stickers);
+    else if (m.screen == "call") set_screen(Screen::Call);
+    else if (m.screen == "menu") set_screen(Screen::Menu);
+  }
   // Short chirp only when the phone moves us onto Call or Stickers (§4.3).
   if (screen_ != before && (screen_ == Screen::Call || screen_ == Screen::Stickers) && on_alert) on_alert();
 }

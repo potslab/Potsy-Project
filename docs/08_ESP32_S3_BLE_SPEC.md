@@ -171,7 +171,8 @@ CHAT_STREAM, STICKER_ALERT, OTA_CTRL; AUDIO_UPLINK не подписываетс
   "badge": { "stickers": 2, "unread": 1 }
 }
 ```
-Устройство применяет `screen` (только пришедший экран; неизвестное имя игнорируется),
+Устройство применяет `screen` (только пришедший экран; отсутствующее поле или неизвестное
+имя не меняет текущий экран),
 `avatar`, `battery` (батарея показывается как телефонная), `clock` (`TIME_SYNC`-эквивалент),
 `title`/`subtitle`/`badge`; поле `link` информативное (реальный статус — по BLE-соединению).
 При получении — короткий писк (тона 880/1320 Гц) только при переходе экрана на `call` или
@@ -231,7 +232,9 @@ MITM required, bonding. Android поэтому показывает **систе
 5. **Прикладное подтверждение**: после шифрования (`ENC_CHANGE` authenticated+SC) устройство
    шлёт `CTRL.PAIR_HELLO [deviceId:6B][code:6 ASCII]`. Приложение сверяет код и `deviceId`,
    запоминает `deviceId`/адрес и шлёт `CTRL.PAIR_ACCEPT [deviceId:6B]` (чужой `deviceId`
-   игнорируется) либо `CTRL.PAIR_REJECT` (пусто) — окно закрывается, bond не сохраняется.
+   игнорируется) либо `CTRL.PAIR_REJECT` (пусто) — окно закрывается, устройство стирает
+   уже сохранённый SMP-bond (`ble_store_clear`) и флаг `potsy_bonded`, рвёт ногу и
+   выходит в `OFFLINE`; повторная привязка требует нового окна и нового кода.
 6. **LINKED**: на `PAIR_ACCEPT` устройство пишет `potsy_bonded=1` в NVS, закрывает окно,
    переходит в `LINKED` и сразу шлёт `PING`. Телефон отвечает `PONG [seq:u32]` и далее шлёт
    `TIME_SYNC`/`UI_STATE`/`CALL_STATE`/`STICKER_ALERT`/`CHAT_STREAM`; ответ `PONG` не обязателен

@@ -119,6 +119,9 @@ class App {
   std::function<void()> on_reboot;
   // The port drops the BLE bond (menu "Забыть телефон" / stale bond).
   std::function<void()> on_forget_bond;
+  // The phone sent PAIR_REJECT after the SMP bond was already stored: the
+  // port must erase the local SMP record so a retry needs a fresh passkey.
+  std::function<void()> on_pair_reject;
   // Short local chirp on an incoming call or sticker (docs/08 §4.3).
   std::function<void()> on_alert;
 

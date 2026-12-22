@@ -61,6 +61,9 @@ class PotsyBle {
   void cancel_pairing();
   // Drop the stored SMP bonds and the live link ("Забыть телефон").
   void forget();
+  // The phone sent PAIR_REJECT: erase the SMP bond that the passkey exchange
+  // already wrote to NVS and drop the leg, so a retry needs a new passkey.
+  void reject_pairing();
   bool pairing_active() const { return pairing_; }
   bool linked() const { return ready_; }
   bool encrypted() const { return encrypted_; }

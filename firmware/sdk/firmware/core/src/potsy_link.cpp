@@ -224,7 +224,11 @@ bool parse_ui_state(std::string_view text, UiStateMsg& out, std::string* error) 
   out = UiStateMsg{};
   json::Value v;
   if (!json::parse(text, v, error) || !v.is_object()) return false;
-  out.screen = field_str(v, "screen", "idle");
+  const json::Value& scr = v["screen"];
+  if (scr.is_string()) {
+    out.screen = scr.as_string();
+    out.has_screen = true;
+  }
   out.avatar = field_str(v, "avatar", "idle");
   out.link = field_str(v, "link", "linked");
   const json::Value& bat = v["battery"];

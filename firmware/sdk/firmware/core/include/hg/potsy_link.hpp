@@ -185,7 +185,8 @@ CtrlMsg parse_ctrl(const uint8_t* payload, size_t len);
 
 struct UiStateMsg {
   bool valid = false;
-  std::string screen;  // idle | agent | stickers | call | menu
+  bool has_screen = false;  // "screen" was present; absent = keep the current screen
+  std::string screen;       // idle | agent | stickers | call | menu
   std::string avatar;  // idle|listening|thinking|speaking|ambient_rec|call_active|offline_error
   std::string link;    // linked | pairing | offline
   int battery = -1;    // phone battery %, -1 = absent
