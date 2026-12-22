@@ -196,9 +196,10 @@ class DefaultDeviceToolsTest {
         val result = tools.execute("companion_status", emptyMap())
         assertThat(result.ok).isTrue()
         val json = Json.parseToJsonElement(result.outputJson).jsonObject
-        assertThat(json["linked"]?.jsonPrimitive?.content).isEqualTo("true")
-        assertThat(json["device"]?.jsonPrimitive?.content).isEqualTo("Potsy Cube")
-        assertThat(json["battery"]?.jsonPrimitive?.content).isEqualTo("74")
+        // Prod BLE без запущенного GATT-сервера/привязки: устройство не связано.
+        assertThat(json["linked"]?.jsonPrimitive?.content).isEqualTo("false")
+        assertThat(json["device"]).isNull()
+        assertThat(json["battery"]?.jsonPrimitive?.content).isEqualTo("100")
         val ping = tools.execute("companion_ping", emptyMap())
         assertThat(ping.ok).isTrue()
     }

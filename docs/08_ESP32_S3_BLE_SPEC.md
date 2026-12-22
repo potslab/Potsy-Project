@@ -122,6 +122,33 @@ JSON 2048 Б. `len=0` и `len>cap` — resync (буфер сбрасываетс
 write-with-response за раз, кусками по `min(MTU,247)-3`; очередь до 32 сообщений.
 Аудио-пакеты не фреймируются, длина = размер write/notify. Телефон режет notify по `MTU-3`.
 
+### 4.1a. Реализация на стороне телефона (контракт `CompanionBleClient`)
+
+- `PotsyGattServer` (Android `BluetoothGattServer` + `BluetoothLeAdvertiser`) регистрирует
+  сервис `…5e01` с 7 характеристиками и CCCD `0x2902` на 6 notify-характеристиках
+  (`AUDIO_DOWNLINK`, `CTRL_EVENTS`, `UI_STATE`, `CHAT_STREAM`, `STICKER_ALERT`, `OTA_CTRL`);
+  на descriptor write/CCCD отвечает `GATT_SUCCESS` и запоминает подписку.
+- `ADV_IND` несёт 128-битный UUID сервиса; scan response — service data `Potsy` под тем же
+  UUID (Android не позволяет задать произвольное local name в рекламе без переименования
+  адаптера, поэтому устройство матчит телефон по UUID сервиса; активный скан объединяет
+  ADV и scan response).
+- Входящие write'ы: `AUDIO_UPLINK` — сырой Opus-пакет (без фрейма), `CTRL_EVENTS` —
+  `[len:u16le][opcode][args]` (лимит 512), `CHAT_STREAM`/`STICKER_ALERT`/`OTA_CTRL` — JSON-фрейм
+  (лимит 2048). Исходящие notify режутся на чанки `≤ min(MTU,247)-3` в порядке очереди
+  (до 32 сообщений); при `onNotificationSent` очередь двигается дальше.
+- Контракт `CompanionBleClient` расширен: `startPairing(): AppResult<Unit>` (режим привязки:
+  GATT server + реклама + окно 120 с), `submitPairingCode(code): AppResult<Unit>` (6 цифр с
+  экрана устройства; сверяются с `PAIR_HELLO`), `stopPairing()`. События `BleEvent`:
+  `Button`, `PttFrame`, `CallAction`, `StickerAction`, `ChatFromDevice`, `Paired`, `Connected`,
+  `Disconnected`, `OtaInfo`, `Error`.
+- `sendCallState(call)` шлёт и `UI_STATE` (`screen="call"`), и CTRL `CALL_STATE (0x20)`
+  (caller/summary/state/dir/flags bit0 = `handsfree || speakerOn`); `RINGING`/`DIALING` → state 1,
+  `ACTIVE_AGENT` → 2, `ACTIVE_USER` → 3, `ENDED` → 4, `IDLE` → 0. Входящий `CALL_ACTION (0x21)`
+  маршрутизируется в `TelephonyGateway`: ANSWER/DECLINE/END/INTERCEPT/SPEAKER — локальные
+  действия звонка; CALLBACK — исходящий SIM-набор и в Air-Gap блокируется явной ошибкой.
+- Без runtime-разрешений `BLUETOOTH_SCAN/CONNECT/ADVERTISE` (API 31+) или при выключенном
+  Bluetooth приложение возвращает понятную ошибку в `AppResult.Error`/`BleEvent.Error`, не падая.
+
 Порядок после подключения (GATT client): `exchange_mtu` → `disc_svc_by_uuid(…5e01)` →
 `disc_all_chrs` (все 7 характеристик; каждой свой handle) → подписка на 6 характеристик
 (CCCD `0x0001` записывается в `handle+1` по очереди: AUDIO_DOWNLINK, CTRL_EVENTS, UI_STATE,
@@ -235,6 +262,11 @@ MITM required, bonding. Android поэтому показывает **систе
    игнорируется) либо `CTRL.PAIR_REJECT` (пусто) — окно закрывается, устройство стирает
    уже сохранённый SMP-bond (`ble_store_clear`) и флаг `potsy_bonded`, рвёт ногу и
    выходит в `OFFLINE`; повторная привязка требует нового окна и нового кода.
+   На стороне приложения: экран `LINK → Компаньон` → «Включить режим привязки»
+   (`CompanionBleClient.startPairing()`, запрос runtime-разрешений BLE) → подсказка
+   «Введите код с экрана устройства» → поле 6 цифр (`submitPairingCode`) → ожидание
+   `PAIR_HELLO`/ошибки. Если `PAIR_HELLO` пришёл раньше ввода кода, код сверяется в момент
+   подтверждения; при несовпадении отправляется `PAIR_REJECT` и событие `Error`.
 6. **LINKED**: на `PAIR_ACCEPT` устройство пишет `potsy_bonded=1` в NVS, закрывает окно,
    переходит в `LINKED` и сразу шлёт `PING`. Телефон отвечает `PONG [seq:u32]` и далее шлёт
    `TIME_SYNC`/`UI_STATE`/`CALL_STATE`/`STICKER_ALERT`/`CHAT_STREAM`; ответ `PONG` не обязателен

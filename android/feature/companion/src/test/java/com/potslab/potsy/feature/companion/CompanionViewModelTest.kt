@@ -96,4 +96,40 @@ class CompanionViewModelTest {
         assertThat(preview.callState).isNotNull()
         assertThat(viewModel.uiState.value.message).contains("Звонок показан")
     }
+
+    @Test
+    fun pairingModeAcceptsSixDigitCodeAndLinksDevice() = runTest {
+        advanceUntilIdle()
+        viewModel.startPairingMode()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.pairingMode).isTrue()
+        assertThat(viewModel.uiState.value.message).contains("Введите код с экрана устройства")
+
+        viewModel.updatePairingCode("123456")
+        viewModel.submitPairingCode()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.pairingMode).isFalse()
+        assertThat(state.device?.paired).isTrue()
+        val log = state.eventLog.joinToString("\n")
+        assertThat(log).contains("Спаривание: код 123456")
+        assertThat(log).contains("Подключено: cube-01")
+    }
+
+    @Test
+    fun pairingModeRejectsShortCodeAndPermissionDenialShowsError() = runTest {
+        advanceUntilIdle()
+        viewModel.startPairingMode()
+        advanceUntilIdle()
+        viewModel.updatePairingCode("123")
+        viewModel.submitPairingCode()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.message).contains("6 цифр")
+
+        viewModel.cancelPairingMode()
+        assertThat(viewModel.uiState.value.pairingMode).isFalse()
+        viewModel.onBlePermissionsDenied()
+        assertThat(viewModel.uiState.value.message).contains("разрешения Bluetooth")
+    }
 }

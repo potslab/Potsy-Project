@@ -20,6 +20,7 @@ import com.potslab.potsy.core.model.CompanionLinkState
 import com.potslab.potsy.core.model.CompanionScreenPreview
 import com.potslab.potsy.core.model.OtaCtrlFrame
 import com.potslab.potsy.core.model.PotsyGatt
+import com.potslab.potsy.core.model.PotsyCtrlCodec
 import com.potslab.potsy.core.model.Sticker
 import com.potslab.potsy.core.model.StickerAlertFrame
 import com.potslab.potsy.core.model.UiStateFrame
@@ -78,6 +79,33 @@ class MockCompanionBleClient @Inject constructor(
         _scanResults.value = SystemFixtures.scanDevices
         _state.value = if (_device.value != null) CompanionLinkState.LINKED else CompanionLinkState.OFFLINE
         return _scanResults.value
+    }
+
+    override suspend fun startPairing(): AppResult<Unit> {
+        _state.value = CompanionLinkState.PAIRING
+        return AppResult.Success(Unit)
+    }
+
+    override suspend fun submitPairingCode(code: String): AppResult<Unit> {
+        if (code.length != PotsyGatt.PAIRING_CODE_LENGTH || !code.all { it.isDigit() }) {
+            return AppResult.Error("Неверный код привязки: нужны 6 цифр")
+        }
+        val candidate = _scanResults.value.firstOrNull() ?: SystemFixtures.scanDevices.first()
+        _state.value = CompanionLinkState.PAIRING
+        delay(40)
+        val paired = candidate.copy(paired = true, lastSeenAt = clock.nowMillis())
+        _device.value = paired
+        _state.value = CompanionLinkState.LINKED
+        _preview.update { it.copy(link = CompanionLinkState.LINKED, batteryPct = paired.batteryPct) }
+        _events.tryEmit(BleEvent.Paired(deviceIdBytes(paired.id), code))
+        _events.tryEmit(BleEvent.Connected(paired.id))
+        return AppResult.Success(Unit)
+    }
+
+    override fun stopPairing() {
+        if (_state.value == CompanionLinkState.PAIRING) {
+            _state.value = if (_device.value != null) CompanionLinkState.LINKED else CompanionLinkState.OFFLINE
+        }
     }
 
     override suspend fun pair(deviceId: String, code: String): AppResult<CompanionDevice> {
@@ -149,6 +177,11 @@ class MockCompanionBleClient @Inject constructor(
                 CallState.ACTIVE_AGENT, CallState.ACTIVE_USER -> AvatarState.CALL_ACTIVE
                 else -> AvatarState.IDLE
             }
+        // CTRL CALL_STATE (0x20): экран 240×240 рисует caller/summary/state/flags из него (docs/08 §4.2).
+        recordFrame(
+            BleCharacteristic.CTRL_EVENTS,
+            BleFrameCodec.encodeCtrl(PotsyGatt.Opcodes.CALL_STATE, PotsyCtrlCodec.encodeCallState(call)),
+        )
         val frame =
             UiStateFrame(
                 screen = "call",
@@ -216,5 +249,10 @@ class MockCompanionBleClient @Inject constructor(
 
     private fun recordFrame(characteristic: BleCharacteristic, frame: ByteArray) {
         sentFrames.add(BleFrame(characteristic, frame))
+    }
+
+    private fun deviceIdBytes(id: String): ByteArray {
+        val raw = id.toByteArray(Charsets.UTF_8)
+        return ByteArray(PotsyGatt.PAIRING_CODE_LENGTH) { i -> raw.getOrElse(i) { 0 } }
     }
 }

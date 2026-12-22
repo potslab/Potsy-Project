@@ -619,9 +619,15 @@ permissions, docs/09 §4); без разрешения → `{"error":"permission
   }
 }
 ```
-Доставка — через `CompanionBleClient` (docs/08 §5): `STICKER_ALERT`, `CHAT_BUBBLE`,
-`UI_STATE`, `AUDIO_DOWNLINK`; без связи (`CompanionLinkState != LINKED`) →
+Доставка — через `CompanionBleClient` (docs/08 §4): `STICKER_ALERT`, `CHAT_STREAM`,
+`UI_STATE`, `CALL_STATE`, `AUDIO_DOWNLINK`; без связи (`CompanionLinkState != LINKED`) →
 `{"error":"companion_offline"}`; только при `connectedDevice`/BLE-разрешениях.
+Режим привязки и ввод кода: `startPairing()` / `submitPairingCode(code)` / `stopPairing()`
+(см. docs/08 §4.1a, §4.4). Входящие события устройства (`BUTTON`, `PTT_STATE`,
+`CALL_ACTION`, ответы стикеров, `OTA_CTRL info_result`, `CHAT_STREAM`) приходят в
+`CompanionBleClient.events` как `BleEvent`; `CALL_ACTION` дополнительно маршрутизируется
+в `TelephonyGateway` (ANSWER/DECLINE/END/INTERCEPT/SPEAKER — без облака; CALLBACK —
+исходящий SIM-набор, в Air-Gap запрещён).
 
 ### 4.8. Artifacts
 

@@ -1,5 +1,10 @@
 package com.potslab.potsy.feature.companion
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
@@ -53,6 +59,25 @@ fun CompanionScreen(
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
+    val context = LocalContext.current
+    val blePermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            if (result.isNotEmpty() && result.values.all { it }) vm.startPairingMode() else vm.onBlePermissionsDenied()
+        }
+    val startPairingWithPermissions: () -> Unit = {
+        val required =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                listOf(
+                    Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_ADVERTISE,
+                )
+            } else {
+                emptyList()
+            }
+        val missing = required.filter { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) vm.startPairingMode() else blePermissionLauncher.launch(missing.toTypedArray())
+    }
 
     Column(
         modifier =
@@ -135,6 +160,53 @@ fun CompanionScreen(
                 Text(
                     text = "Устройство не спарено. Запустите поиск BLE и введите 6-значный код с экрана кубика.",
                     style = typography.bodyMedium,
+                    color = colors.textSecondary,
+                )
+            }
+        }
+
+        PotsySectionHeader(
+            title = "Режим привязки Potsy Link",
+            subtitle = "Телефон — GATT server · системный диалог кода на Android",
+            accent = colors.neonMint,
+        )
+        GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonAmber)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PotsyButton(
+                    text = if (state.pairingMode) "Выключить режим привязки" else "Включить режим привязки",
+                    onClick = { if (state.pairingMode) vm.cancelPairingMode() else startPairingWithPermissions() },
+                    accent = if (state.pairingMode) colors.neonAmber else colors.neonMint,
+                    filled = true,
+                )
+                Text(
+                    text = "состояние: ${state.linkState.name}",
+                    style = typography.monoMicro,
+                    color = colors.textSecondary,
+                )
+            }
+            if (state.pairingMode) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Введите код с экрана устройства",
+                    style = typography.bodyMedium,
+                    color = colors.textPrimary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PotsyTextField(
+                        value = state.pairingCode,
+                        onValueChange = vm::updatePairingCode,
+                        placeholder = "6 цифр",
+                        label = "Код с экрана устройства",
+                        modifier = Modifier.weight(1f),
+                        accent = colors.neonAmber,
+                    )
+                    PotsyButton(text = "Подтвердить", onClick = vm::submitPairingCode, accent = colors.neonMint, filled = true)
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Тот же код вводится в системном диалоге сопряжения Android (LE Secure Connections).",
+                    style = typography.monoMicro,
                     color = colors.textSecondary,
                 )
             }

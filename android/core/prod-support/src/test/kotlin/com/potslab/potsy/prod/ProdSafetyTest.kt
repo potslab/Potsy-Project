@@ -6,6 +6,7 @@ import com.potslab.potsy.core.common.FixedClockProvider
 import com.potslab.potsy.core.contracts.AiHubRepository
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.CaptureEvent
+import com.potslab.potsy.core.model.CompanionLinkState
 import com.potslab.potsy.core.model.LiteRtModelInfo
 import com.potslab.potsy.core.model.RecordingSource
 import com.potslab.potsy.core.model.RoutingProfile
@@ -66,11 +67,12 @@ class ProdSafetyTest {
 
         val ble = ProdCompanionBleClient(clock)
         val companion = ProdCompanionRepository(ble, clock)
-        assertThat(companion.linkState.value).isNotNull()
-        assertThat(companion.device.value?.name).isEqualTo("Potsy Cube")
-        assertThat(companion.preview.value.batteryPct).isEqualTo(74)
+        assertThat(companion.linkState.value).isEqualTo(CompanionLinkState.OFFLINE)
+        assertThat(companion.device.value).isNull()
+        assertThat(companion.preview.value.link).isEqualTo(CompanionLinkState.OFFLINE)
         assertThat(companion.buttonProfile.value).isNotNull()
-        assertThat(companion.requestOtaInfo()).isInstanceOf(AppResult.Success::class.java)
+        // Без живого транспорта/привязки запрос OTA — явная ошибка, а не исключение.
+        assertThat(companion.requestOtaInfo()).isInstanceOf(AppResult.Error::class.java)
 
         val catalog = ProdModelCatalogRepository(
             object : com.potslab.potsy.core.contracts.LlmProvider {

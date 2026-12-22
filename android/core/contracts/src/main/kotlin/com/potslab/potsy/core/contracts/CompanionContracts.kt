@@ -26,6 +26,19 @@ interface CompanionBleClient {
 
     suspend fun scan(): List<CompanionDevice>
 
+    /**
+     * Режим привязки (Potsy Link v1 §4.4): телефон поднимает GATT server и рекламирует
+     * сервис Potsy, устройство подключается и инициирует LE SC pairing с системным
+     * passkey-диалогом Android. В mock-реализации — переход в состояние [CompanionLinkState.PAIRING].
+     */
+    suspend fun startPairing(): AppResult<Unit>
+
+    /** Ввод 6-значного кода с экрана устройства: сверяется с `PAIR_HELLO` и подтверждает привязку. */
+    suspend fun submitPairingCode(code: String): AppResult<Unit>
+
+    /** Закрыть окно привязки / остановить рекламу (без отвязки сохранённого устройства). */
+    fun stopPairing() {}
+
     suspend fun pair(deviceId: String, code: String): AppResult<CompanionDevice>
 
     suspend fun forget()

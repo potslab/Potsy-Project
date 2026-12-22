@@ -54,7 +54,16 @@ import com.potslab.potsy.prod.ProdSttProvider
 import com.potslab.potsy.prod.ProdTtsProvider
 import com.potslab.potsy.prod.ProdVaultRepository
 import com.potslab.potsy.prod.RoutingLlmProvider
+import com.potslab.potsy.prod.ble.AndroidBlePermissionChecker
+import com.potslab.potsy.prod.ble.AndroidPotsyBleTransport
+import com.potslab.potsy.prod.ble.BlePermissionChecker
+import com.potslab.potsy.prod.ble.CallActionHandler
+import com.potslab.potsy.prod.ble.PotsyBleTransport
+import com.potslab.potsy.prod.ble.ProdCallActionDispatcher
 import com.potslab.potsy.prod.createProdDataStore
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -217,7 +226,40 @@ object ProdBindingsModule {
 
     @Provides
     @Singleton
-    fun provideCompanionBleClient(clock: ClockProvider): ProdCompanionBleClient = ProdCompanionBleClient(clock)
+    fun providePotsyBleTransport(@ApplicationContext context: Context): PotsyBleTransport =
+        AndroidPotsyBleTransport(context)
+
+    @Provides
+    @Singleton
+    fun provideBlePermissionChecker(@ApplicationContext context: Context): BlePermissionChecker =
+        AndroidBlePermissionChecker(context)
+
+    @Provides
+    @Singleton
+    fun provideCallActionHandler(
+        telephony: TelephonyGateway,
+        configStore: AiProviderConfigStore,
+        clock: ClockProvider,
+    ): CallActionHandler = ProdCallActionDispatcher(telephony, airGap = { configStore.airGapEnabled() }, clock = clock)
+
+    @Provides
+    @Singleton
+    fun provideCompanionBleClient(
+        @ApplicationContext context: Context,
+        clock: ClockProvider,
+        dispatchers: DispatcherProvider,
+        transport: PotsyBleTransport,
+        permissions: BlePermissionChecker,
+        callActions: CallActionHandler,
+    ): ProdCompanionBleClient =
+        ProdCompanionBleClient(
+            clock = clock,
+            dispatchers = dispatchers,
+            transport = transport,
+            permissions = permissions,
+            callActionHandler = callActions,
+            batteryPctProvider = { phoneBatteryPct(context) },
+        )
 
     @Provides
     @Singleton
@@ -229,6 +271,14 @@ object ProdBindingsModule {
         ble: ProdCompanionBleClient,
         clock: ClockProvider,
     ): CompanionRepository = ProdCompanionRepository(ble, clock)
+
+    private fun phoneBatteryPct(context: Context): Int =
+        runCatching {
+            val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 100
+        }.getOrDefault(100)
 
     @Provides
     @Singleton

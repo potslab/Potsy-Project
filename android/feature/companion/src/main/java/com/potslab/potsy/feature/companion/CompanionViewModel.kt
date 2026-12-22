@@ -37,6 +37,7 @@ data class CompanionUiState(
     val theme: String = "cyan",
     val pairingTargetId: String? = null,
     val pairingCode: String = "",
+    val pairingMode: Boolean = false,
     val buttonActions: Map<CompanionButton, CompanionButtonAction> =
         mapOf(
             CompanionButton.TALK to CompanionButtonAction.PTT,
@@ -78,7 +79,71 @@ class CompanionViewModel(
         viewModelScope.launch { repository.brightness.collect { b -> _ui.update { it.copy(brightness = b) } } }
         viewModelScope.launch { repository.screenTimeoutSec.collect { t -> _ui.update { it.copy(screenTimeoutSec = t) } } }
         viewModelScope.launch {
-            repository.events.collect { event -> _ui.update { it.copy(eventLog = (listOf(describeEvent(event)) + it.eventLog).take(12)) } }
+            repository.events.collect { event ->
+                val pairingNote =
+                    when (event) {
+                        is BleEvent.Paired -> "Привязка подтверждена"
+                        is BleEvent.Connected -> "Устройство подключено"
+                        is BleEvent.Error -> event.message
+                        else -> null
+                    }
+                _ui.update { state ->
+                    state.copy(
+                        eventLog = (listOf(describeEvent(event)) + state.eventLog).take(12),
+                        message = if (state.pairingMode && pairingNote != null) pairingNote else state.message,
+                        pairingMode = if (event is BleEvent.Paired || event is BleEvent.Connected) false else state.pairingMode,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Режим привязки Potsy Link: телефон поднимает GATT server + рекламу сервиса Potsy. */
+    fun startPairingMode() {
+        if (_ui.value.pairingMode) return
+        _ui.update { it.copy(message = "Включение режима привязки…") }
+        viewModelScope.launch {
+            when (val result = ble.startPairing()) {
+                is AppResult.Success ->
+                    _ui.update {
+                        it.copy(
+                            pairingMode = true,
+                            pairingTargetId = null,
+                            pairingCode = "",
+                            message = "Введите код с экрана устройства",
+                        )
+                    }
+                is AppResult.Error -> _ui.update { it.copy(pairingMode = false, message = result.message) }
+            }
+        }
+    }
+
+    /** Подтверждение 6-значного кода с экрана устройства (сверяется с PAIR_HELLO). */
+    fun submitPairingCode() {
+        val code = _ui.value.pairingCode
+        if (code.length != CompanionUiState.CODE_LENGTH) {
+            _ui.update { it.copy(message = "Код должен состоять из 6 цифр") }
+            return
+        }
+        viewModelScope.launch {
+            when (val result = ble.submitPairingCode(code)) {
+                is AppResult.Success -> _ui.update { it.copy(message = "Код принят. Ожидание подключения устройства…") }
+                is AppResult.Error -> _ui.update { it.copy(message = result.message) }
+            }
+        }
+    }
+
+    fun cancelPairingMode() {
+        ble.stopPairing()
+        _ui.update { it.copy(pairingMode = false, pairingCode = "", message = "Режим привязки выключен") }
+    }
+
+    fun onBlePermissionsDenied() {
+        _ui.update {
+            it.copy(
+                pairingMode = false,
+                message = "Нужны разрешения Bluetooth (рядом с устройствами): разрешите доступ и повторите",
+            )
         }
     }
 
@@ -255,7 +320,7 @@ internal fun describeEvent(event: BleEvent): String =
         is BleEvent.CallAction -> "Звонок: ${event.action}"
         is BleEvent.StickerAction -> "Стикер ${event.stickerId ?: "—"}: ${event.action}"
         is BleEvent.PttFrame -> "PTT: ${event.state.name}"
-        is BleEvent.ChatText -> "Чат: ${event.text.take(40)}"
+        is BleEvent.ChatFromDevice -> "Чат: ${event.text.take(40)}"
         is BleEvent.Paired -> "Спаривание: код ${event.code}"
         is BleEvent.Connected -> "Подключено: ${event.deviceId ?: "—"}"
         is BleEvent.Disconnected -> "Отключено${event.reason?.let { ": $it" }.orEmpty()}"

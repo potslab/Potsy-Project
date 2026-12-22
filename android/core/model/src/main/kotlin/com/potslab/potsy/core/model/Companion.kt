@@ -114,13 +114,16 @@ sealed class BleEvent {
         val seq: Int,
     ) : BleEvent()
 
-    data class CallAction(val action: CallAction) : BleEvent()
+    data class CallAction(
+        val action: com.potslab.potsy.core.model.CallAction,
+    ) : BleEvent()
 
     data class StickerAction(val stickerId: String?, val action: String) : BleEvent()
 
     data class PttFrame(val state: PttState) : BleEvent()
 
-    data class ChatText(val text: String) : BleEvent()
+    /** Текстовое сообщение с устройства (`CHAT_STREAM` `{"t":"user"}`). */
+    data class ChatFromDevice(val text: String) : BleEvent()
 
     data class Paired(val deviceId: ByteArray, val code: String) : BleEvent() {
         override fun equals(other: Any?): Boolean {
