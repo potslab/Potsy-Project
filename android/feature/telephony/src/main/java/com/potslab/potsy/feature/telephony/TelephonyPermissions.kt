@@ -13,7 +13,9 @@ import com.potslab.potsy.core.model.TelephonyRoleState
 
 /**
  * Runtime-разрешения и системные роли телефонии (docs/07 §2, §4).
- * Запрашиваются только по явному действию пользователя из UI.
+ * Набор — минимум для Режима B (скрининг/журнал/контакты/CALL_STATE/набор/календарь/уведомления);
+ * запрашивается только по явному действию пользователя из UI. RECORD_AUDIO в этот список не входит:
+ * он нужен только будущему движку Режима A (VoIP/SIP) и объявлен в манифесте под FGS `microphone`.
  */
 object TelephonyPermissions {
     fun runtimePermissions(): List<String> {
@@ -22,17 +24,11 @@ object TelephonyPermissions {
                 Manifest.permission.READ_CALL_LOG,
                 Manifest.permission.READ_CONTACTS,
                 Manifest.permission.READ_PHONE_STATE,
-                Manifest.permission.ANSWER_PHONE_CALLS,
                 Manifest.permission.CALL_PHONE,
-                Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.READ_CALENDAR,
             )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             list += Manifest.permission.POST_NOTIFICATIONS
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            list += Manifest.permission.BLUETOOTH_CONNECT
-            list += Manifest.permission.BLUETOOTH_SCAN
         }
         return list
     }
@@ -77,14 +73,10 @@ object TelephonyPermissions {
         when (permission) {
             Manifest.permission.READ_CALL_LOG -> "Журнал вызовов (READ_CALL_LOG)"
             Manifest.permission.READ_CONTACTS -> "Контакты (READ_CONTACTS)"
-            Manifest.permission.READ_PHONE_STATE -> "Состояние телефона (READ_PHONE_STATE)"
-            Manifest.permission.ANSWER_PHONE_CALLS -> "Ответ на звонки (ANSWER_PHONE_CALLS)"
+            Manifest.permission.READ_PHONE_STATE -> "Состояние телефона · CALL_STATE (READ_PHONE_STATE)"
             Manifest.permission.CALL_PHONE -> "Исходящие звонки (CALL_PHONE)"
-            Manifest.permission.RECORD_AUDIO -> "Микрофон (RECORD_AUDIO)"
-            Manifest.permission.READ_CALENDAR -> "Календарь (READ_CALENDAR)"
+            Manifest.permission.READ_CALENDAR -> "Календарь · правило «занят» (READ_CALENDAR)"
             Manifest.permission.POST_NOTIFICATIONS -> "Уведомления (POST_NOTIFICATIONS)"
-            Manifest.permission.BLUETOOTH_CONNECT -> "Bluetooth (BLUETOOTH_CONNECT)"
-            Manifest.permission.BLUETOOTH_SCAN -> "Bluetooth-скан (BLUETOOTH_SCAN)"
             else -> permission.substringAfterLast('.')
         }
 }

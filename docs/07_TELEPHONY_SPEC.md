@@ -1,12 +1,33 @@
 # 07 — Телефония: режимы, секретарь, handsfree и расписание
 
-Статус: спецификация для второго (backend) агента. Реальные контракты/модели —
+Статус: спецификация контрактов и реализации. Реальные контракты/модели —
 `android/core/contracts/.../TelephonyContracts.kt`, `android/core/model/.../Telephony.kt`,
 `android/core/contracts/.../UiRepositories.kt` (`TelephonyRepository`); демо-эталон —
 `android/core/mock/.../telephony/MockTelephonyGateway.kt`, `core/mock/.../fixtures/SystemFixtures.kt`
 (`restaurantTranscript`, `courierTranscript`, `callLog`, `scheduledCalls`, `roleState`,
-`secretarySettings`). Всё, что относится к production-реализации (`PotsyCallScreeningService`,
-`ScheduledCallWorker`, SIP-движок и т.д.) — **(план)**; имена классов — предложение.
+`secretarySettings`).
+
+Реализовано в production (Режим B, SIM):
+- `feature/telephony/.../PotsyCallScreeningService` — `onScreenCall` (списки/контакты/«Занят»/
+  календарь), `respondToCall`, запись `ScreeningDecision`, уведомления, `CALL_STATE` на ESP32.
+- `app/src/prod/.../AndroidTelephonyGateway` + `ProductionTelephonyRepository` — `CallLog.Calls`,
+  `ContactsContract`, `RoleManager`-роли, `ACTION_CALL`/`ACTION_DIAL`, Room (`call_sessions`,
+  `scheduled_calls`), слушатель `TelephonyManager` CALL_STATE (`TelephonyCallback` API 31+ /
+  `PhoneStateListener`) с таймаутом рингера, дедупликация журнала (`CallLogDeduper`).
+- `feature/telephony/.../ScheduledCallWorker` — WorkManager, окно +5 мин, `missed`, повтор
+  (`RepeatRuleParser`/`ScheduleCalculator`); **сам не набирает номер** — только уведомление
+  «Позвонить агентом» (SIP) / «Позвонить по SIM» (`PendingIntent.getActivity` с
+  `ACTION_CALL`/`ACTION_DIAL`) и «Отменить».
+- `SecretaryController`, `AudioRouteController`, `ActiveCallNotificationBuilder`,
+  `TelephonyNotificationManager`, `TelephonyActionReceiver`, `ScreeningPolicyStore`
+  (списки/неизвестные номера редактируются в UI `ModesTab`).
+- `PotsyCallForegroundService` объявлен только с типом `microphone` и предназначен для
+  будущего движка Режима A (в Режиме B не стартует; `phoneCall`-тип требует
+  `MANAGE_OWN_CALLS`/`ROLE_DIALER`).
+
+Остаётся заглушкой в prod: Режим A (SIP-стек `SipCallEngine` — `NotImplementedError` в
+`confirmCall`), `CallAgentDialog`/локальный STT/TTS в звонке, Режим C (`PluginTelephonyBridge`,
+v2), `CallSummaryWorker`, `ScheduledCallReceiver` (AlarmManager), статус `blocked_air_gap`.
 Требования владельца — [USER_ADDENDUM.md](USER_ADDENDUM.md). Смежные документы:
 [04](04_AI_PROVIDERS_AND_MODELS.md) (GigaAM/Piper/LLM/маршрутизация), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md)
 (аудио-пайплайн/Vault/RAG), [06](06_AGENT_TOOLS_AND_MCP.md) (`phone_prepare_call`/подтверждения),
@@ -190,7 +211,8 @@ Assisted Dialer/суфлёр, без обещания невозможного �
   <имя>»), `TASK`, `CONTACT` (имя/телефон), `CALENDAR_EVENT`, `PROMISE`; если
   `notifyCompanion=true` — на ESP32: экран уведомления (`STICKER_ALERT`/`CALL_STATE`/`UI_STATE`
   + текст «Курьер Игорь: доставка 18:00–20:00»), действия «Ответить»/«Перезвонить»/«Отклонить»
-  (docs/08 §5); на телефоне — push-уведомление с действиями (`PotsyCallNotificationManager`,
+  (docs/08 §5); на телефоне — push-уведомление с действиями (`ActiveCallNotificationBuilder`/
+  `TelephonyNotificationManager`,
   §6.3). Демо-фикстура: `courierTranscript` / `incomingCourierCall`.
 - Пользователь в любой момент может перехватить: `intercept()` (если ещё идёт звонок) или
   «Перезвонить» после.
@@ -199,12 +221,11 @@ Assisted Dialer/суфлёр, без обещания невозможного �
 
 `CallMode.SIM_SCREENING`. Два независимых компонента:
 
-### 4.1. `PotsyCallScreeningService` (план)
+### 4.1. `PotsyCallScreeningService` (реализовано)
 
 ```kotlin
-@AndroidEntryPoint
 class PotsyCallScreeningService : CallScreeningService() {   // android.telecom.CallScreeningService
-    @Inject lateinit var gateway: TelephonyGateway
+    // шлюз берётся из TelephonyRuntime.gatewayOrNull() (Hilt-граф инициализирован в Application)
     override fun onScreenCall(callDetails: Call.Details) { ... }
 }
 ```
@@ -235,12 +256,22 @@ class PotsyCallScreeningService : CallScreeningService() {   // android.telecom.
 - «Занят» в SIM: при `busyAutoAnswerEnabled` сервис может отклонять/приглушать выбранные
   звонки (`screeningDecision` rule `busy_auto_answer`), но **не ведёт голосовой диалог**;
   уведомление «пропущенный: <кто>» + `CALL_DRAFT`-стикер «Перезвонить» (с пометкой, что
-  разговор не записан). Если оператор/устройство поддерживают `CallRedirectionService` и
-  пользователь настроил VoIP-точку — возможна переадресация входящего SIM-звонка в Режим A
-  (секретарь); это (план, опционально, помечать как unsupported-на-части-устройств).
+  разговор не записан). Тихий ринг (`SILENCE`) не помечается пропущенным в момент скрининга:
+  сессия остаётся `RINGING`, а по `TelephonyManager` CALL_STATE `IDLE` (или таймауту рингера
+  60 с) шлюз финализирует её `ENDED` (`durationMs=0`), очищает `incomingCall` и только тогда
+  показывает «Пропущенный звонок»/стикер. Ответ пользователя (`OFFHOOK`) переводит сессию в
+  `ACTIVE_USER`, `IDLE` — в `ENDED` с длительностью. Если оператор/устройство поддерживают
+  `CallRedirectionService` и пользователь настроил VoIP-точку — возможна переадресация
+  входящего SIM-звонка в Режим A (секретарь); это (план, опционально, помечать как
+  unsupported-на-части-устройств).
+- Списки скрининга (чёрный/белый, политика неизвестных номеров) редактируются в UI
+  (LINK → Звонки → Режим B → «Списки и неизвестные номера») и сохраняются
+  `ScreeningPolicyStore` (SharedPreferences) — читаются сервисом в `onScreenCall`.
 - `READ_CALL_LOG`/`WRITE_CALL_LOG` (если пишем историю) — runtime; при отсутствии разрешения
   лог приложения (`call_sessions`) не пополняется системными звонками, но `onScreenCall`-решения
-  работают. Не требовать разрешения сверх необходимого.
+  работают. Не требовать разрешения сверх необходимого. Журнал приложения (`log_*`) и системный
+  `CallLog` (`sys_*`) сливаются с дедупликацией (`CallLogDeduper`: тот же номер в окне 2 мин —
+  одна запись, длительность подтягивается из системного журнала).
 
 ### 4.2. Assisted Dialer / суфлёр
 
@@ -257,11 +288,14 @@ class PotsyCallScreeningService : CallScreeningService() {   // android.telecom.
   `ACTION_DIAL` без разрешения) + до/во время звонка пользователь видит скрипт в приложении
   и на ESP32 (`CALL_STATE`/`UI_STATE` + текст), может переключать громкую связь системными
   кнопками; приложение не вмешивается в аудио.
-- Исходящий SIM-звонок из агента: `prepareCall(draft)` → подтверждение → `confirmCall(id)`:
-  `mode=SIM_SCREENING`; проверить `CALL_PHONE` (если есть — `ACTION_CALL`; иначе вернуть
-  `AppResult.Error("нет разрешения CALL_PHONE")`, UI может предложить `ACTION_DIAL` с
-  предзаполненным номером). `CallState`: `IDLE→DIALING→ACTIVE_USER→ENDED` (аудио у пользователя).
-  Транскрипт/секретарь в SIM-звонке недоступны — UI показывает скрипт цели.
+- Исходящий SIM-звонок из агента: `prepareCall(draft)` → подтверждение → `confirmCall(id)`
+  (`draft.mode = SIM_SCREENING` из выбранного режима UI): проверить `CALL_PHONE` и номер; если
+  `CALL_PHONE` есть — `ACTION_CALL`, иначе вернуть `AppResult.Error("Нет разрешения CALL_PHONE —
+  используйте системный набор (ACTION_DIAL)")`. `CallState`: `IDLE→DIALING→ACTIVE_USER→ENDED`
+  (аудио у пользователя; `OFFHOOK`/`IDLE` из CALL_STATE, таймаут DIALING 120 с).
+  Транскрипт/секретарь в SIM-звонке недоступны — UI показывает скрипт цели. Для SIP-режима
+  `confirmCall` бросает `NotImplementedError` (прод-заглушка движка Режима A), UI ловит и
+  показывает ошибку в `message`.
 
 ## 5. Режим C — плагин
 
@@ -315,38 +349,29 @@ stateDiagram-v2
   (`activeCall=null`, `incomingCall=null` после `ENDED`/отклонения; `callTranscript`
   очищается при старте нового звонка).
 
-## 7. Расписание звонков (`ScheduledCall`, `ScheduledCallWorker`) — план
+## 7. Расписание звонков (`ScheduledCall`, `ScheduledCallWorker`) — реализовано (Режим B, v1)
 
 Модель: `ScheduledCall(id, contactName, phoneNumber?, goal, scheduledAt, repeatRule?,
-enabled=true, mode=SIP_VOIP, status="scheduled")`. `repeatRule` — строка RRULE-подобная
-(подмножество: `FREQ=DAILY;INTERVAL=1`, `FREQ=WEEKLY;BYDAY=MO`; `null` — один раз); парсер
-`RepeatRuleParser` (план) + тесты.
+enabled=true, mode=SIP_VOIP, status="scheduled", maxDurationSec=120)`. `repeatRule` — строка
+RRULE-подобная (подмножество: `FREQ=DAILY;INTERVAL=1`, `FREQ=WEEKLY;BYDAY=MO`; `null` — один
+раз); парсер `RepeatRuleParser` + `ScheduleCalculator` и тесты — реализованы.
 
 - Планирование: `scheduleCall(request)`: валидация (`scheduledAt` в будущем, `goal` непуст,
-  номер или контакт; для `SIP_VOIP` — аккаунт настроен), `id` генерируется («sch_<n>» при
-  пустом), сохранение в `scheduled_calls` (план: миграция БД, docs/03 §5.4; в v1 mock
-  держит в памяти), перепланирование `AlarmManager`/`WorkManager`; `cancelScheduledCall(id)`
-  — отмена; удаление → отмена аларма.
-- Исполнение: `ScheduledCallWorker` (WorkManager, OneTimeWorkRequest на ближайший запуск +
-  цепочка для повторяющихся) и/или точный `AlarmManager` (`setExactAndAllowWhileIdle` /
-  `setWindow`; `SCHEDULE_EXACT_ALARM` — только если пользователь дал разрешение; иначе
-  WorkManager с точностью ~15 мин) → `ScheduledCallReceiver` → enqueue `ScheduledCallWorker`.
-  Worker: проверить `enabled`, время, условия (для SIP — сеть; Air-Gap не мешает локальному
-  SIP? SIP-провайдер — внешняя сеть: при `airGap=true` **звонок не выполняется** →
-  `status="blocked_air_gap"` + уведомление пользователю; для SIM — `CALL_PHONE`);
-  запустить звонок: `prepareCall(CallDraft(id="draft_<schId>", contactName, phoneNumber, goal))`
-  → `confirmCall` (подтверждение получено при создании расписания — записать это в
-  документации; изменение расписания требует повторного подтверждения) → `CallAgentDialog`
-  до завершения → финализация: `status="done"` (или `"failed"`/`"no_answer"`/`"blocked"`),
-  `CallSession.summary`, стикеры, уведомление; повтор — следующее `scheduledAt` по
-  `repeatRule`. Из фона старт foreground-сервиса ограничен (Android 12+): использовать
-  `WorkManager.setForeground`/expedited или `core-telecom` self-managed ConnectionService с
-  типом `phoneCall` (требует `MANAGE_OWN_CALLS`/`FOREGROUND_SERVICE_PHONE_CALL`) — выбрать по
-  результатам tech-исследования; тестировать на API 26/31/34/36.
-- Окно срабатывания: если устройство спало/занято — выполнить при первой возможности, не
-  позже +5 мин, с пометкой в логе; пропущенные (`scheduledAt + окно < now`) → `"missed"` +
-  уведомление «Пропущен запланированный звонок: <contact> — <goal>» с действием «Позвонить
-  сейчас» (ручное подтверждение).
+  номер или контакт), `id` генерируется («sch_<n>» при пустом), сохранение в `scheduled_calls`
+  (Room, миграция 1→2 — сделано, docs/03), `WorkManager` unique work на ближайшее время;
+  `cancelScheduledCall(id)` — удаление из БД + отмена unique work.
+- Исполнение: `ScheduledCallWorker` (WorkManager, OneTimeWorkRequest + перепланирование
+  следующего повтора). Worker проверяет `enabled`/время (`NOT_YET`/`DUE`/`MISSED`), обновляет
+  `status` (`scheduled`/`notified`/`missed`) и показывает уведомление с действиями
+  «Позвонить агентом» (SIP — receiver → `prepareCall`+`confirmCall`) или «Позвонить по SIM»
+  (напрямую `PendingIntent.getActivity` с `ACTION_CALL` при `CALL_PHONE`, иначе `ACTION_DIAL`)
+  и «Отменить». **Сам Worker звонок не инициирует** — фоновый набор без явного действия
+  пользователя запрещён политикой; в отличие от ранней идеи §7 Alarms здесь не используются
+  (только WorkManager, `SCHEDULE_EXACT_ALARM` не запрашивается). Статус `blocked_air_gap` и
+  проверка Air-Gap в worker не реализованы (нужны вместе с SIP-движком Режима A).
+- Окно срабатывания: WorkManager может сработать позже `scheduledAt` из-за Doze; в пределах
+  окна +5 мин — `DUE`, позже — `MISSED` с уведомлением «Пропущен запланированный звонок:
+  <contact> — <goal>» и «Позвонить сейчас» (ручное подтверждение).
 - `schedules: StateFlow<List<ScheduledCall>>` — из БД (ORDER BY scheduledAt ASC), после
   изменений worker'а обновляется.
 
@@ -431,33 +456,39 @@ enabled=true, mode=SIP_VOIP, status="scheduled")`. `repeatRule` — строка
 - Задержка BLE-аудио: 60 мс фрейм + jitter-буфер 2–3 фрейма (120–180 мс); не копить больше
   200 мс (иначе разговор «неудобный»); при переполнении — дропать старые фреймы, логировать.
 
-## 11. Уведомления и фоновые компоненты (план)
+## 11. Уведомления и фоновые компоненты (частично реализовано)
 
-- Каналы (`PotsyNotificationChannels`): `calls` (IMPORTANCE_HIGH — входящий звонок/запрос
-  секретаря, full-screen intent, если разрешено системой), `call_summary` (DEFAULT — итоги
-  звонка/пропущенный), `scheduled_calls` (DEFAULT — напоминание/результат), `stickers`
-  (DEFAULT). Действия — `PendingIntent` → `TelephonyActionReceiver` (план):
-  `ACTION_ANSWER`/`ACTION_DECLINE`/`ACTION_CALLBACK`/`ACTION_STOP`; для Android 12+
-  `PendingIntent.FLAG_IMMUTABLE`; для full-screen — `USE_FULL_SCREEN_INTENT` (Play
-  ограничивает для не-звонковых приложений — проверить политику; иначе heads-up).
-- `TelephonyActionReceiver` (BroadcastReceiver, exported=false): действия из уведомлений и
-  с ESP32-событий (через BLE-приложение) → `TelephonyGateway` (`answerCall`/`declineCall`/
-  `intercept`/`endCall`/callback → `prepareCall`+`confirmCall` после подтверждения в UI).
-- `ScheduledCallWorker` (WorkManager) + `ScheduledCallReceiver` (AlarmManager).
+- Каналы (`TelephonyNotificationManager`): `calls` (IMPORTANCE_HIGH — входящий звонок/запрос
+  секретаря, full-screen intent только при `NotificationManager.canUseFullScreenIntent()` —
+  API 34+ проверяется), `call_summary` (DEFAULT — итоги звонка/пропущенный), `scheduled_calls`
+  (DEFAULT — напоминание/результат), `stickers` (DEFAULT). Действия — `PendingIntent` →
+  `TelephonyActionReceiver` (`ACTION_ANSWER`/`ACTION_DECLINE`/`ACTION_STOP`/`ACTION_INTERCEPT`/
+  `ACTION_HANDSFREE`/`ACTION_SCHEDULE_CALL`/`ACTION_SCHEDULE_CANCEL`); для Android 12+
+  `PendingIntent.FLAG_IMMUTABLE`; «Перезвонить»/«Позвонить по SIM» — сразу
+  `PendingIntent.getActivity` с `ACTION_CALL`/`ACTION_DIAL` (без BAL-риска `startActivity` из
+  receiver). Билдеры — `ActiveCallNotificationBuilder`, публикация — `TelephonyNotificationManager`.
+- `TelephonyActionReceiver` (BroadcastReceiver, exported=false): действия из уведомлений →
+  `TelephonyGateway` (`answerCall`/`declineCall`/`intercept`/`endCall`); исходящие SIM-звонки —
+  через activity-PendingIntent уведомления; для SIP-расписания — `prepareCall`+`confirmCall` с
+  уведомлением об ошибке, пока движок Режима A — заглушка.
+- `ScheduledCallWorker` (WorkManager) — реализовано; `ScheduledCallReceiver` (AlarmManager) —
+  не реализован (WorkManager, точность ~15 мин).
 - `CallSummaryWorker` (план): после `ENDED` — транскрипт → `MeetingSummary` (LLM, background-
   конфиг) → `call_sessions.summary`, заметка Vault, стикеры; при Air-Gap — локальная модель
   или «саммари недоступно (локальная модель не установлена)» без потери транскрипта.
-- `CallTranscriptRepository`/`CallDao` (план): доступ к `call_sessions`/`call_transcript_segments`
-  (docs/03 §3.4); `callLog()` — проекция из `call_sessions WHERE state='ENDED'` + системный
-  `CallLog` (если разрешён `READ_CALL_LOG`, только для SIM-звонков, помеченных как
-  «внешние»).
-- Манифест (полный список — docs/10): сервисы `PotsyCallScreeningService`,
-  `PotsyAudioService` (foreground, `microphone|connectedDevice`), при необходимости
-  self-managed `ConnectionService` (`MANAGE_OWN_CALLS`, `FOREGROUND_SERVICE_PHONE_CALL`);
-  разрешения: `ANSWER_PHONE_CALLS`, `CALL_PHONE`, `READ_PHONE_STATE` (для `Call.Details`/
-  состояния), `READ_CONTACTS`/`WRITE_CONTACTS`, `READ_CALL_LOG` (опц.), `RECORD_AUDIO`,
-  `BLUETOOTH_CONNECT`, `POST_NOTIFICATIONS`, `USE_FULL_SCREEN_INTENT`, `SCHEDULE_EXACT_ALARM`
-  (опц.), `MANAGE_OWN_CALLS`, `FOREGROUND_SERVICE_PHONE_CALL`; `RoleManager` для
+- `CallTranscriptRepository`/`CallDao`: доступ к `call_sessions`/`call_transcript_segments`
+  (docs/03 §3.4); `callLog()` — проекция из `call_sessions` (`log_*`) + системный `CallLog`
+  (`sys_*`, при `READ_CALL_LOG`), слияние с дедупликацией `CallLogDeduper`.
+- Манифест `:feature:telephony` (факт): сервисы `PotsyCallScreeningService` (`BIND_SCREENING_SERVICE`,
+  intent-filter `android.telecom.CallScreeningService`), `PotsyCallForegroundService`
+  (`foregroundServiceType="microphone"`, только будущий Режим A; в Режиме B не стартует),
+  receiver `TelephonyActionReceiver` (exported=false); разрешения: `READ_CALL_LOG`,
+  `READ_CONTACTS`, `READ_PHONE_STATE`, `CALL_PHONE`, `READ_CALENDAR`, `POST_NOTIFICATIONS`,
+  `USE_FULL_SCREEN_INTENT`, `RECORD_AUDIO`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MICROPHONE`. Runtime-запрос из UI: всё кроме `USE_FULL_SCREEN_INTENT`,
+  `FOREGROUND_SERVICE*` и `RECORD_AUDIO` (микрофон нужен только движку Режима A).
+  `ANSWER_PHONE_CALLS`, `BLUETOOTH_*`, `SCHEDULE_EXACT_ALARM`, `MANAGE_OWN_CALLS`,
+  `FOREGROUND_SERVICE_PHONE_CALL` не используются и не запрашиваются; `RoleManager` для
   `ROLE_CALL_SCREENING`/`ROLE_DIALER` — запрашивать в UI, отображать `roleState`.
 
 ## 12. Данные и маппинг
@@ -471,8 +502,9 @@ enabled=true, mode=SIP_VOIP, status="scheduled")`. `repeatRule` — строка
 - `callLog()` — из `call_sessions` (`ENDED`) с `stickerIds` из таблицы стикеров (связь по
   `callId`/`draftId`; в v1 — пустой список или из `stickers` при наличии колонки) — при
   необходимости добавить связь миграцией (docs/03 §5.4).
-- `scheduled_calls` (план, миграция): `id` PK, `contactName`, `phoneNumber`, `goal`,
-  `scheduledAt`, `repeatRule`, `enabled`, `mode`, `status`, `createdAt`, `updatedAt`.
+- `scheduled_calls` (реализовано, миграция 1→2, docs/03): `id` PK, `contactName`, `phoneNumber`,
+  `goal`, `scheduledAt`, `repeatRule`, `enabled`, `mode`, `status`, `maxDurationSec`,
+  `createdAt`, `updatedAt`.
 - `contacts` — системный `ContactsContract` (не дублировать в SQLite, кроме кэша при
   необходимости; `Contact` из `ContactsResolver`).
 - `SecretarySettings` — DataStore/Settings (не секреты), дефолты как в `SecretarySettings`.
@@ -513,18 +545,24 @@ enabled=true, mode=SIP_VOIP, status="scheduled")`. `repeatRule` — строка
 
 ## 14. Чеклист второго агента по телефонии
 
-- [ ] `DefaultTelephonyGateway` (Room + DataStore + `SafeStorage` для SIP-секретов) с
-      семантикой `MockTelephonyGateway` и состоянием по §6.
-- [ ] `PotsyCallScreeningService` + `TelephonyRoleState` через `RoleManager`, правила
-      скрининга, `ScreeningDecision`.
+- [x] `AndroidTelephonyGateway`/`ProductionTelephonyRepository` (Room + SharedPreferences;
+      SIP-секреты/`SafeStorage` — с движком Режима A) с семантикой `MockTelephonyGateway` и
+      состоянием по §6.
+- [x] `PotsyCallScreeningService` + `TelephonyRoleState` через `RoleManager`, правила
+      скрининга (списки/«Занят»/календарь, UI `ScreeningListsCard`), `ScreeningDecision`,
+      жизненный цикл SIM-звонка по CALL_STATE (`SimCallStateMachine`).
 - [ ] `SipCallEngine` (Режим A) + `CallAgentDialog` + аудио-конвейер (SIP↔Opus, 16/24 кГц),
       `Recorded`/согласие, лимиты длительности.
 - [ ] Секретарь: автоответ/сценарий/саммари/стикеры/Vault → уведомления на телефон и ESP32
-      (`STICKER_ALERT`/`CALL_STATE`/`UI_STATE`).
-- [ ] Handsfree ESP32 ↔ телефон/BT, деградация при потере связи, `setHandsfree`/маршруты.
-- [ ] `ScheduledCallWorker` + AlarmManager/WorkManager, `repeatRule`, статусы, `scheduled_calls`
-      (миграция БД, docs/03 §5.4).
-- [ ] Assisted Dialer (суфлёр) для SIM-исходящих, честные ошибки/ограничения в UI.
-- [ ] Манифест/разрешения/роли/уведомления/каналы; онбординг разрешений и ролей.
-- [ ] Тесты §13; обновить `docs/03`, `docs/09`, `docs/10`; зафиксировать выбранный SIP-стек
-      и Telecom-интеграцию (ADR/док).
+      (`STICKER_ALERT`/`CALL_STATE`/`UI_STATE`) — контроллер/стикеры готовы, голосовой
+      сценарий ждёт Режим A.
+- [~] Handsfree ESP32 ↔ телефон/BT, деградация при потере связи, `setHandsfree`/маршруты
+      (`AudioRouteController`/`setAudioRoute` готовы; реальное BLE-аудио — с Режимом A).
+- [x] `ScheduledCallWorker` + WorkManager, `repeatRule`, статусы, `scheduled_calls`
+      (миграция БД, docs/03 §5.4); AlarmManager/`blocked_air_gap` — не реализованы.
+- [x] Assisted Dialer (суфлёр) для SIM-исходящих, честные ошибки/ограничения в UI
+      (`ACTION_CALL`/`ACTION_DIAL`, `confirmCall` SIM/SIP).
+- [x] Манифест/разрешения/роли/уведомления/каналы; онбординг разрешений и ролей.
+- [~] Тесты §13 (unit-тесты правил/маппинга/расписания/секретаря/FSM/дедупа — есть; Robolectric
+      для сервиса и WorkManager-тесты — нет); обновить `docs/03`, `docs/09`, `docs/10`;
+      зафиксировать выбранный SIP-стек и Telecom-интеграцию (ADR/док — с Режимом A).

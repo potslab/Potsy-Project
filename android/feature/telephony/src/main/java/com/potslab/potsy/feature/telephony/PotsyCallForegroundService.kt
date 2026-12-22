@@ -1,5 +1,6 @@
 package com.potslab.potsy.feature.telephony
 
+import android.Manifest
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -15,9 +16,14 @@ import com.potslab.potsy.core.model.CallSession
 import com.potslab.potsy.core.model.CallState
 
 /**
- * Foreground-сервис активного звонка (типы microphone|phoneCall|connectedDevice):
- * держит процесс живым во время звонка и показывает ongoing-уведомление с действиями.
- * В Режиме B (SIM) аудио звонка принадлежит системе — сервис не захватывает его.
+ * Foreground-сервис аудиотракта Режима A (VoIP/SIP full-duplex): тип `microphone`,
+ * сервис держит микрофонный канал живым в фоне во время VoIP-звонка.
+ *
+ * В Режиме B (SIM) не стартует: SIM-аудио стороннему приложению недоступно, а тип
+ * `phoneCall` требовал бы `MANAGE_OWN_CALLS`/`ROLE_DIALER` (свой `ConnectionService`) и
+ * падал бы `SecurityException` на Android 14+. Активный SIM-звонок показывает обычное
+ * ongoing-уведомление через [TelephonyNotificationManager.notifyActive].
+ * Движок Режима A в prod — заглушка, поэтому сервис пока не вызывается из UI.
  */
 class PotsyCallForegroundService : Service() {
 
@@ -30,28 +36,43 @@ class PotsyCallForegroundService : Service() {
                 stopSelf()
             }
             ACTION_START -> {
+                if (!hasMicPrecondition()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 val partyName = intent.getStringExtra(EXTRA_PARTY).orEmpty().ifBlank { "Звонок" }
                 val call =
                     CallSession(
                         id = intent.getStringExtra(EXTRA_CALL_ID).orEmpty().ifBlank { "fg_call" },
                         party = CallParty(name = partyName, number = intent.getStringExtra(EXTRA_NUMBER)),
                         direction = CallDirection.OUTGOING,
-                        mode = CallMode.SIM_SCREENING,
+                        mode = CallMode.SIP_VOIP,
                         state = CallState.ACTIVE_USER,
                         goal = intent.getStringExtra(EXTRA_GOAL),
                         audioRoute = runCatching { AudioRoute.valueOf(intent.getStringExtra(EXTRA_ROUTE) ?: AudioRoute.PHONE_MIC.name) }
                             .getOrDefault(AudioRoute.PHONE_MIC),
                     )
                 val notification = ActiveCallNotificationBuilder(applicationContext).buildActiveCall(call)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(NOTIFICATION_ID, notification, FOREGROUND_TYPES)
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
+                val started =
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                        } else {
+                            startForeground(NOTIFICATION_ID, notification)
+                        }
+                    }.isSuccess
+                if (!started) {
+                    // Нет прав/разрешён старт из фона: не падаем, оставляем только уведомление.
+                    TelephonyNotificationManager(applicationContext).notifyActive(call)
+                    stopSelf()
                 }
             }
         }
         return START_NOT_STICKY
     }
+
+    private fun hasMicPrecondition(): Boolean =
+        TelephonyPermissions.has(applicationContext, Manifest.permission.RECORD_AUDIO)
 
     private fun stopForegroundCompat() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -63,7 +84,7 @@ class PotsyCallForegroundService : Service() {
     }
 
     companion object {
-        private const val NOTIFICATION_ID = 4300
+        private const val NOTIFICATION_ID = 4000
         private const val ACTION_START = "com.potslab.potsy.telephony.FG_START"
         private const val ACTION_STOP = "com.potslab.potsy.telephony.FG_STOP"
         private const val EXTRA_CALL_ID = "call_id"
@@ -72,12 +93,9 @@ class PotsyCallForegroundService : Service() {
         private const val EXTRA_GOAL = "goal"
         private const val EXTRA_ROUTE = "route"
 
-        private const val FOREGROUND_TYPES =
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-
+        /** Запуск только из Режима A (микрофонный тракт); без RECORD_AUDIO не стартует. */
         fun start(context: Context, call: CallSession) {
+            if (!TelephonyPermissions.has(context, Manifest.permission.RECORD_AUDIO)) return
             val intent =
                 Intent(context, PotsyCallForegroundService::class.java)
                     .setAction(ACTION_START)

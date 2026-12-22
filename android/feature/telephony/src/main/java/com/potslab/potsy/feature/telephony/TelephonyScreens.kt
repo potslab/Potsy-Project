@@ -172,7 +172,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
         when (state.selectedMode) {
             CallMode.SIP_VOIP ->
                 Text(
-                    text = "Режим A: встроенный SIP-стек, полный дуплекс с AI-агентом и живым транскриптом.",
+                    text = "Режим A (VoIP/SIP, полный дуплекс): целевой режим для голосового агента и секретаря. SIP-движок в prod пока не подключён — адаптер бросает NotImplementedError, настройки ниже сохраняются только в памяти экрана.",
                     style = typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -184,7 +184,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                 )
             CallMode.PLUGIN ->
                 Text(
-                    text = "Режим C: внешний плагин-телефония через локальный мост (WebSocket/MCP).",
+                    text = "Режим C: внешний плагин-телефония через локальный мост (ws://127.0.0.1:8765/telephony, протокол potsy.telephony.v1) — v2, в prod не подключён.",
                     style = typography.bodyMedium,
                     color = colors.textSecondary,
                 )
@@ -199,7 +199,7 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
             Spacer(Modifier.height(6.dp))
             PotsyTextField(value = state.sipUser, onValueChange = vm::updateSipUser, label = "SIP-пользователь", modifier = Modifier.fillMaxWidth(), accent = colors.neonCyan)
             Spacer(Modifier.height(6.dp))
-            PotsyTextField(value = state.sipPassword, onValueChange = vm::updateSipPassword, label = "SIP-пароль (хранится в Keystore)", modifier = Modifier.fillMaxWidth(), accent = colors.neonViolet)
+            PotsyTextField(value = state.sipPassword, onValueChange = vm::updateSipPassword, label = "SIP-пароль (в prod не сохраняется — SafeStorage с движком)", modifier = Modifier.fillMaxWidth(), accent = colors.neonViolet)
             Spacer(Modifier.height(6.dp))
             Text(text = "Голос агента (TTS)", style = typography.monoSmall, color = colors.textSecondary)
             PotsyOptionRow(
@@ -263,13 +263,19 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                     accent = colors.neonCyan,
                 )
                 PotsyButton(text = "Обновить статусы", onClick = vm::refreshRoles, accent = colors.neonAmber)
-                PotsyButton(
-                    text = "Смоделировать входящий звонок (Курьер)",
-                    onClick = vm::simulateIncomingCall,
-                    accent = colors.neonAmber,
-                )
+                if (state.supportsSimulation) {
+                    PotsyButton(
+                        text = "Смоделировать входящий звонок (Курьер)",
+                        onClick = vm::simulateIncomingCall,
+                        accent = colors.neonAmber,
+                    )
+                }
             }
         }
+    }
+
+    if (state.selectedMode == CallMode.SIM_SCREENING) {
+        ScreeningListsCard(state, vm)
     }
 
     if (state.selectedMode == CallMode.PLUGIN) {
@@ -381,6 +387,61 @@ private fun ModesTab(state: TelephonyUiState, vm: TelephonyViewModel, onOpenActi
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ScreeningListsCard(state: TelephonyUiState, vm: TelephonyViewModel) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    val policy = state.screeningPolicy
+    GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonCyan)) {
+        Text(text = "СПИСКИ И НЕИЗВЕСТНЫЕ НОМЕРА", style = typography.monoMicro, color = colors.neonMint)
+        Text(
+            text = "Правила CallScreeningService: белый список → чёрный список → контакт → «Занят» → календарь → неизвестные. Номера сравниваются по последним 10 цифрам (+7/8 — один номер).",
+            style = typography.monoMicro,
+            color = colors.textSecondary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(text = "Чёрный список (отклонять)", style = typography.monoSmall, color = colors.danger)
+        PotsyTextField(
+            value = state.blacklistDraft,
+            onValueChange = vm::updateBlacklistDraft,
+            placeholder = "+7 (926) 000-00-00",
+            modifier = Modifier.fillMaxWidth(),
+            accent = colors.danger,
+        )
+        Spacer(Modifier.height(4.dp))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PotsyButton(text = "Добавить в чёрный", onClick = vm::addToBlacklist, accent = colors.danger, filled = true)
+            policy.blacklist.forEach { number ->
+                PotsyChip(text = "✕ $number", selected = false, onClick = { vm.removeFromBlacklist(number) }, accent = colors.danger)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(text = "Белый список (всегда пропускать)", style = typography.monoSmall, color = colors.neonMint)
+        PotsyTextField(
+            value = state.whitelistDraft,
+            onValueChange = vm::updateWhitelistDraft,
+            placeholder = "+7 (495) 120-20-20",
+            modifier = Modifier.fillMaxWidth(),
+            accent = colors.neonMint,
+        )
+        Spacer(Modifier.height(4.dp))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PotsyButton(text = "Добавить в белый", onClick = vm::addToWhitelist, accent = colors.neonMint, filled = true)
+            policy.whitelist.forEach { number ->
+                PotsyChip(text = "✕ $number", selected = false, onClick = { vm.removeFromWhitelist(number) }, accent = colors.neonMint)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(text = "Неизвестные номера", style = typography.monoSmall, color = colors.textSecondary)
+        PotsyOptionRow(
+            options = TelephonyUiState.UNKNOWN_POLICY_OPTIONS,
+            selectedIndex = policy.unknownCallerPolicy.ordinal.coerceIn(0, TelephonyUiState.UNKNOWN_POLICY_OPTIONS.lastIndex),
+            onSelect = vm::setUnknownCallerPolicyByIndex,
+            accent = colors.neonAmber,
+        )
     }
 }
 
@@ -587,7 +648,13 @@ fun OutgoingCallPreviewScreen(
                 Text(text = preview.goal ?: "—", style = typography.bodyLarge, color = colors.textPrimary)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Голос: ${state.ttsVoice} · STT: ${state.sttVariant} · маршрут: ${state.selectedMode.label} → ESP32 handsfree",
+                    text =
+                        "Голос: ${state.ttsVoice} · STT: ${state.sttVariant} · " +
+                            if (preview.mode == CallMode.SIM_SCREENING) {
+                                "SIM: системный набор, аудио у пользователя (агент — суфлёр)"
+                            } else {
+                                "Режим A (VoIP/SIP): движок в prod не подключён — подтверждение вернёт ошибку"
+                            },
                     style = typography.monoMicro,
                     color = colors.textSecondary,
                 )

@@ -77,13 +77,15 @@ class PotsyCallScreeningService : CallScreeningService() {
             notifications.ensureChannels()
             when (outcome.response) {
                 ScreeningResponse.ALLOW -> notifications.notifyIncoming(call, decision)
-                ScreeningResponse.REJECT, ScreeningResponse.SILENCE -> notifications.notifyMissed(call, decision)
-                ScreeningResponse.SKIP -> Unit
+                // REJECT система сбрасывает сразу; SILENCE тихо звонит до конца — «Пропущенный»
+                // уйдёт из шлюза по CALL_STATE IDLE, а не сейчас.
+                ScreeningResponse.REJECT -> notifications.notifyMissed(call, decision)
+                ScreeningResponse.SILENCE, ScreeningResponse.SKIP -> Unit
             }
             if (settings.notifyCompanion) {
                 runCatching { TelephonyRuntime.companionOrNull()?.sendCallState(call) }
             }
-            if (settings.createStickers && (outcome.response == ScreeningResponse.REJECT || outcome.response == ScreeningResponse.SILENCE)) {
+            if (settings.createStickers && outcome.response == ScreeningResponse.REJECT) {
                 val sticker = SecretaryController(settings).buildCallbackSticker(call, now)
                 if (settings.notifyCompanion) {
                     runCatching { TelephonyRuntime.companionOrNull()?.sendStickerAlert(sticker) }

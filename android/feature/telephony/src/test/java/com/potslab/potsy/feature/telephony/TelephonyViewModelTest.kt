@@ -2,12 +2,17 @@ package com.potslab.potsy.feature.telephony
 
 import com.google.common.truth.Truth.assertThat
 import com.potslab.potsy.core.common.AppDispatchers
+import com.potslab.potsy.core.common.AppResult
 import com.potslab.potsy.core.common.FixedClockProvider
+import com.potslab.potsy.core.contracts.TelephonyGateway
+import com.potslab.potsy.core.contracts.TelephonyRepository
 import com.potslab.potsy.core.mock.fixtures.MockFixtures
 import com.potslab.potsy.core.mock.repositories.MockTelephonyRepository
 import com.potslab.potsy.core.mock.telephony.MockTelephonyGateway
 import com.potslab.potsy.core.model.AudioRoute
 import com.potslab.potsy.core.model.CallMode
+import com.potslab.potsy.core.model.CallSession
+import com.potslab.potsy.core.model.CallState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,6 +30,7 @@ class TelephonyViewModelTest {
     private val clock = FixedClockProvider(MockFixtures.BASE_EPOCH_MS)
     private lateinit var gateway: MockTelephonyGateway
     private lateinit var repository: MockTelephonyRepository
+    private lateinit var policyStorage: InMemoryScreeningPolicyStorage
     private lateinit var viewModel: TelephonyViewModel
 
     @Before
@@ -32,7 +38,17 @@ class TelephonyViewModelTest {
         Dispatchers.setMain(dispatcher)
         gateway = MockTelephonyGateway(clock, AppDispatchers)
         repository = MockTelephonyRepository(gateway, AppDispatchers, clock)
-        viewModel = TelephonyViewModel(repository, gateway)
+        policyStorage = InMemoryScreeningPolicyStorage()
+        viewModel = TelephonyViewModel(repository, gateway, policyStorage)
+    }
+
+    private class ThrowingConfirmRepository(private val delegate: TelephonyRepository) : TelephonyRepository by delegate {
+        override suspend fun confirmCall(id: String): AppResult<CallSession> =
+            throw NotImplementedError("подключить движок: SIP/VoIP (Режим A, полный дуплекс)")
+    }
+
+    private class ProdLikeGateway(private val delegate: TelephonyGateway) : TelephonyGateway by delegate {
+        override val supportsIncomingSimulation: Boolean = false
     }
 
     @After
@@ -139,5 +155,80 @@ class TelephonyViewModelTest {
         advanceUntilIdle()
         val state = viewModel.uiState.value
         assertThat(state.incoming != null || state.active != null).isTrue()
+        assertThat(state.supportsSimulation).isTrue()
+    }
+
+    @Test
+    fun `screening lists are saved to storage and restored by a new view model`() = runTest {
+        advanceUntilIdle()
+        viewModel.updateBlacklistDraft("+7 (926) 111-22-33")
+        viewModel.addToBlacklist()
+        viewModel.updateWhitelistDraft("+7 (495) 120-20-20")
+        viewModel.addToWhitelist()
+        viewModel.setUnknownCallerPolicyByIndex(UnknownCallerPolicy.REJECT.ordinal)
+        advanceUntilIdle()
+
+        val saved = policyStorage.load()
+        assertThat(saved.blacklist).containsExactly("+7 (926) 111-22-33")
+        assertThat(saved.whitelist).containsExactly("+7 (495) 120-20-20")
+        assertThat(saved.unknownCallerPolicy).isEqualTo(UnknownCallerPolicy.REJECT)
+        assertThat(viewModel.uiState.value.screeningPolicy).isEqualTo(saved)
+
+        val recreated = TelephonyViewModel(repository, gateway, policyStorage)
+        advanceUntilIdle()
+        assertThat(recreated.uiState.value.screeningPolicy.blacklist).containsExactly("+7 (926) 111-22-33")
+
+        recreated.removeFromBlacklist("+7 (926) 111-22-33")
+        advanceUntilIdle()
+        assertThat(policyStorage.load().blacklist).isEmpty()
+    }
+
+    @Test
+    fun `sim selected mode travels into call draft and confirm keeps audio on user side`() = runTest {
+        advanceUntilIdle()
+        viewModel.selectMode(CallMode.SIM_SCREENING)
+        viewModel.updateDraftName("Мария, «Пряный»")
+        viewModel.updateDraftPhone("+7 (495) 120-20-20")
+        viewModel.updateDraftGoal("Забронировать столик")
+        viewModel.prepareCall()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.outgoingPreview?.mode).isEqualTo(CallMode.SIM_SCREENING)
+
+        viewModel.confirmCall()
+        advanceUntilIdle()
+        val active = viewModel.uiState.value.active
+        assertThat(active).isNotNull()
+        assertThat(active!!.mode).isEqualTo(CallMode.SIM_SCREENING)
+        assertThat(active.state).isEqualTo(CallState.ACTIVE_USER)
+        assertThat(active.audioRoute).isEqualTo(AudioRoute.PHONE_MIC)
+        assertThat(active.recorded).isFalse()
+    }
+
+    @Test
+    fun `sip engine NotImplementedError is reported as message instead of crashing`() = runTest {
+        val vm = TelephonyViewModel(ThrowingConfirmRepository(repository), gateway, policyStorage)
+        advanceUntilIdle()
+        vm.updateDraftName("Мария, «Пряный»")
+        vm.updateDraftGoal("Забронировать столик")
+        vm.prepareCall()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.outgoingPreview).isNotNull()
+
+        vm.confirmCall()
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertThat(state.message).contains("SIP/VoIP")
+        assertThat(state.active).isNull()
+    }
+
+    @Test
+    fun `prod-like gateway hides simulation and simulator call reports real source`() = runTest {
+        val vm = TelephonyViewModel(repository, ProdLikeGateway(gateway), policyStorage)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.supportsSimulation).isFalse()
+        vm.simulateIncomingCall()
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.message).contains("CallScreeningService")
+        assertThat(vm.uiState.value.incoming).isNull()
     }
 }

@@ -58,6 +58,9 @@ interface TelephonyGateway {
         mode: CallMode = CallMode.SIM_SCREENING,
     ): CallSession? = null
 
+    /** Демо-симуляция входящего звонка доступна только mock-шлюзу (в prod — реальный CallScreeningService). */
+    val supportsIncomingSimulation: Boolean get() = false
+
     /** Перечитать роли и runtime-разрешения (после системного запроса из UI). */
     fun refreshRoleState() {}
 

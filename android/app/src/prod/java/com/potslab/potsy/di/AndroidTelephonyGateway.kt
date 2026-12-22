@@ -2,8 +2,15 @@ package com.potslab.potsy.di
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.CallLog
 import android.provider.ContactsContract
+import android.telephony.PhoneStateListener
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import com.potslab.potsy.core.common.AppResult
 import com.potslab.potsy.core.common.ClockProvider
 import com.potslab.potsy.core.common.DispatcherProvider
@@ -27,15 +34,24 @@ import com.potslab.potsy.core.model.ScreeningDecision
 import com.potslab.potsy.core.model.SecretarySettings
 import com.potslab.potsy.core.model.TelephonyRoleState
 import com.potslab.potsy.feature.telephony.AudioRouteController
+import com.potslab.potsy.feature.telephony.CallLogDeduper
 import com.potslab.potsy.feature.telephony.CallLogMapper
 import com.potslab.potsy.feature.telephony.CallLogRow
 import com.potslab.potsy.feature.telephony.PotsyCallForegroundService
 import com.potslab.potsy.feature.telephony.ScheduledCallWorker
+import com.potslab.potsy.feature.telephony.SecretaryController
+import com.potslab.potsy.feature.telephony.SimCallStateMachine
+import com.potslab.potsy.feature.telephony.SimCallTransition
+import com.potslab.potsy.feature.telephony.SimDialIntents
+import com.potslab.potsy.feature.telephony.TelephonyNotificationManager
 import com.potslab.potsy.feature.telephony.TelephonyPermissions
+import com.potslab.potsy.feature.telephony.TelephonyRuntime
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,9 +63,10 @@ import kotlinx.coroutines.withContext
 /**
  * Production-телефония (Режим B): реальные Android API — `CallLog.Calls`,
  * `ContactsContract`, `TelecomManager`-роли через [TelephonyPermissions],
- * `AudioManager` через [AudioRouteController], Room (`call_sessions`, `scheduled_calls`)
- * и WorkManager ([ScheduledCallWorker]). Режим A (VoIP/SIP) честно не подключён:
- * `confirmCall` для SIP бросает `NotImplementedError` (адаптер SIP — отдельный движок).
+ * `AudioManager` через [AudioRouteController], Room (`call_sessions`, `scheduled_calls`),
+ * WorkManager ([ScheduledCallWorker]) и слушатель CALL_STATE для жизненного цикла SIM-звонка.
+ * Режим A (VoIP/SIP) честно не подключён: `confirmCall` для SIP бросает `NotImplementedError`
+ * (адаптер SIP — отдельный движок), а UI ловит его и показывает ошибку.
  */
 class AndroidTelephonyGateway(
     context: Context,
@@ -61,6 +78,7 @@ class AndroidTelephonyGateway(
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val audioRouteController = AudioRouteController(appContext)
+    private val telephonyManager = appContext.getSystemService(TelephonyManager::class.java)
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     private val pending = ConcurrentHashMap<String, CallSession>()
     private val counter = AtomicInteger(0)
@@ -76,6 +94,9 @@ class AndroidTelephonyGateway(
     private val _secretary = MutableStateFlow(loadSecretarySettings())
     private var systemLogEntries: List<CallLogEntry> = emptyList()
     private var dbSessions: List<CallSessionEntity> = emptyList()
+    private var callStateCallback: Any? = null
+    private var callStateWatchRequested = false
+    private var callTimeoutJob: Job? = null
 
     init {
         refreshRoleState()
@@ -116,19 +137,20 @@ class AndroidTelephonyGateway(
             return AppResult.Error("Укажите контакт или номер")
         }
         if (draft.goal.isBlank()) return AppResult.Error("Укажите цель звонка")
+        if (draft.mode == CallMode.PLUGIN) return AppResult.Error("Режим «Плагин» не подключён")
         val id = "call_${counter.incrementAndGet()}"
         val session =
             CallSession(
                 id = id,
                 party = CallParty(draft.contactName, draft.phoneNumber),
                 direction = CallDirection.OUTGOING,
-                mode = CallMode.SIP_VOIP,
+                mode = draft.mode,
                 state = CallState.IDLE,
                 startedAt = clock.nowMillis(),
                 goal = draft.goal,
                 draftId = draft.id,
                 summary = "Ожидает подтверждения: ${draft.goal}",
-                recorded = false,
+                recorded = draft.mode == CallMode.SIP_VOIP,
             )
         pending[id] = session
         return AppResult.Success(session)
@@ -136,10 +158,43 @@ class AndroidTelephonyGateway(
 
     override suspend fun confirmCall(id: String): AppResult<CallSession> {
         val prepared = pending.remove(id) ?: return AppResult.Error("Нет подготовленного звонка: $id")
-        if (prepared.mode == CallMode.SIP_VOIP) {
-            throw NotImplementedError("подключить движок: SIP/VoIP (Режим A, полный дуплекс)")
+        return when (prepared.mode) {
+            CallMode.SIM_SCREENING -> confirmSimCall(prepared)
+            CallMode.PLUGIN -> AppResult.Error("Режим «Плагин» не подключён")
+            CallMode.SIP_VOIP -> throw NotImplementedError("подключить движок: SIP/VoIP (Режим A, полный дуплекс)")
         }
-        return AppResult.Error("Режим «${prepared.mode.label}» не поддерживает агентский звонок")
+    }
+
+    /** Режим B (docs/07 §4.2): ACTION_CALL при CALL_PHONE, иначе явная ошибка (UI предложит ACTION_DIAL). */
+    private suspend fun confirmSimCall(prepared: CallSession): AppResult<CallSession> {
+        val number = prepared.party.number?.trim().orEmpty()
+        if (number.isEmpty()) return AppResult.Error("Укажите номер телефона для SIM-звонка")
+        if (!TelephonyPermissions.has(appContext, Manifest.permission.CALL_PHONE)) {
+            return AppResult.Error("Нет разрешения CALL_PHONE — используйте системный набор (ACTION_DIAL)")
+        }
+        val launched =
+            runCatching {
+                appContext.startActivity(SimDialIntents.callIntent(number).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        if (launched.isFailure) {
+            return AppResult.Error("Не удалось запустить ACTION_CALL: ${launched.exceptionOrNull()?.message.orEmpty()}")
+        }
+        val active =
+            prepared.copy(
+                state = CallState.DIALING,
+                startedAt = clock.nowMillis(),
+                handsfree = false,
+                audioRoute = AudioRoute.PHONE_MIC,
+                summary = "SIM: набираем $number (аудио у пользователя)",
+                recorded = false,
+            )
+        _activeCall.value = active
+        _screening.value = ScreeningDecision(active.id, CallAction.CALLBACK, "Исходящий SIM-звонок (системный набор)", rule = "sim_outgoing")
+        persistSession(active)
+        TelephonyNotificationManager(appContext).notifyActive(active)
+        startCallStateWatch()
+        startTimeout(active.id, SimCallStateMachine.DIAL_TIMEOUT_MS, incoming = false)
+        return AppResult.Success(active)
     }
 
     override suspend fun endCall(): AppResult<Unit> {
@@ -152,6 +207,11 @@ class AndroidTelephonyGateway(
         _transcript.value = emptyList()
         persistSession(ended)
         audioRouteController.reset()
+        TelephonyNotificationManager(appContext).apply {
+            cancelIncoming(call.id)
+            cancelActive(call.id)
+        }
+        stopCallStateWatch()
         PotsyCallForegroundService.stop(appContext)
         return AppResult.Success(Unit)
     }
@@ -169,6 +229,7 @@ class AndroidTelephonyGateway(
             )
         _activeCall.value = updated
         persistSession(updated)
+        TelephonyNotificationManager(appContext).notifyActive(updated)
         return AppResult.Success(Unit)
     }
 
@@ -178,15 +239,23 @@ class AndroidTelephonyGateway(
             call.copy(
                 state = CallState.ACTIVE_USER,
                 startedAt = clock.nowMillis(),
+                endedAt = null,
+                durationMs = 0,
                 handsfree = false,
                 audioRoute = AudioRoute.PHONE_MIC,
                 summary = call.summary.ifBlank { "Пользователь ответил на звонок" },
+                recorded = false,
             )
+        cancelTimeout()
         _incomingCall.value = null
         _activeCall.value = active
         _screening.value = ScreeningDecision(id, CallAction.ANSWER, "Пользователь ответил вручную", rule = "user_answer")
         persistSession(active)
-        runCatching { PotsyCallForegroundService.start(appContext, active) }
+        TelephonyNotificationManager(appContext).apply {
+            cancelIncoming(call.id)
+            notifyActive(active)
+        }
+        startCallStateWatch()
         return AppResult.Success(Unit)
     }
 
@@ -194,8 +263,11 @@ class AndroidTelephonyGateway(
         val call = _incomingCall.value?.takeIf { it.id == id } ?: return AppResult.Error("Входящий звонок не найден: $id")
         _screening.value = ScreeningDecision(id, CallAction.DECLINE, "Отклонён пользователем", rule = "user_decline")
         _incomingCall.value = null
-        val ended = call.copy(state = CallState.ENDED, endedAt = clock.nowMillis(), summary = "Звонок отклонён")
+        cancelTimeout()
+        val ended = call.copy(state = CallState.ENDED, endedAt = clock.nowMillis(), durationMs = 0, summary = "Звонок отклонён")
         persistSession(ended)
+        TelephonyNotificationManager(appContext).cancelIncoming(call.id)
+        if (_activeCall.value == null) stopCallStateWatch()
         return AppResult.Success(Unit)
     }
 
@@ -214,6 +286,7 @@ class AndroidTelephonyGateway(
             )
         _activeCall.value = updated
         persistSession(updated)
+        TelephonyNotificationManager(appContext).notifyActive(updated)
         return AppResult.Success(Unit)
     }
 
@@ -267,8 +340,12 @@ class AndroidTelephonyGateway(
 
     override suspend fun onIncomingScreened(call: CallSession, decision: ScreeningDecision) {
         _screening.value = decision
-        _incomingCall.value = if (call.state == CallState.RINGING) call else null
-        if (call.state == CallState.RINGING) _transcript.value = emptyList()
+        if (call.state == CallState.RINGING) {
+            _incomingCall.value = call
+            _transcript.value = emptyList()
+            startCallStateWatch()
+            startTimeout(call.id, SimCallStateMachine.RING_TIMEOUT_MS, incoming = true)
+        }
         persistSession(call)
     }
 
@@ -284,13 +361,158 @@ class AndroidTelephonyGateway(
 
     override val secretarySettings: StateFlow<SecretarySettings> = _secretary.asStateFlow()
 
+    // ---------- Жизненный цикл SIM-звонка по CALL_STATE ----------
+
+    private fun onSystemCallState(state: Int) {
+        scope.launch {
+            val now = clock.nowMillis()
+            val transition =
+                when (state) {
+                    TelephonyManager.CALL_STATE_OFFHOOK -> SimCallStateMachine.onOffhook(_incomingCall.value, _activeCall.value, now)
+                    TelephonyManager.CALL_STATE_IDLE -> SimCallStateMachine.onIdle(_incomingCall.value, _activeCall.value, now)
+                    else -> return@launch
+                }
+            applyTransition(transition)
+        }
+    }
+
+    private suspend fun applyTransition(transition: SimCallTransition) {
+        if (transition.incoming != _incomingCall.value) _incomingCall.value = transition.incoming
+        val active = transition.active
+        if (active != null) {
+            if (active != _activeCall.value) {
+                _activeCall.value = active
+                persistSession(active)
+            }
+            TelephonyNotificationManager(appContext).apply {
+                cancelIncoming(active.id)
+                notifyActive(active)
+            }
+            if (active.state != CallState.DIALING) cancelTimeout()
+            if (_secretary.value.notifyCompanion) runCatching { TelephonyRuntime.companionOrNull()?.sendCallState(active) }
+        }
+        val ended = transition.ended
+        if (ended == null) {
+            if (_incomingCall.value == null && _activeCall.value == null) stopCallStateWatch()
+            return
+        }
+        cancelTimeout()
+        _activeCall.value = null
+        persistSession(ended)
+        val notifications = TelephonyNotificationManager(appContext)
+        notifications.cancelIncoming(ended.id)
+        notifications.cancelActive(ended.id)
+        if (transition.missedIncoming) {
+            val decision = _screening.value?.takeIf { it.callId == ended.id }
+            // Тихий ринг (режим «Занят»/unknown_silence) становится «Пропущенным» только по IDLE.
+            if (decision != null && decision.action == CallAction.DECLINE) {
+                notifications.notifyMissed(ended, decision)
+                if (_secretary.value.createStickers && _secretary.value.notifyCompanion) {
+                    val sticker = SecretaryController(_secretary.value).buildCallbackSticker(ended, clock.nowMillis())
+                    runCatching { TelephonyRuntime.companionOrNull()?.sendStickerAlert(sticker) }
+                }
+            }
+        }
+        if (_secretary.value.notifyCompanion) runCatching { TelephonyRuntime.companionOrNull()?.sendCallState(ended) }
+        if (_incomingCall.value == null && _activeCall.value == null) stopCallStateWatch()
+    }
+
+    private fun startCallStateWatch() {
+        callStateWatchRequested = true
+        if (callStateCallback != null) return
+        val manager = telephonyManager ?: return
+        if (!TelephonyPermissions.has(appContext, Manifest.permission.READ_PHONE_STATE)) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val callback =
+                    object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                        override fun onCallStateChanged(state: Int) {
+                            onSystemCallState(state)
+                        }
+                    }
+                manager.registerTelephonyCallback(appContext.mainExecutor, callback)
+                callStateCallback = callback
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                val listener =
+                    object : PhoneStateListener(appContext.mainExecutor) {
+                        @Deprecated("Deprecated in Java")
+                        override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                            onSystemCallState(state)
+                        }
+                    }
+                @Suppress("DEPRECATION")
+                manager.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
+                callStateCallback = listener
+            } else {
+                // API 26–27: у PhoneStateListener нет конструктора с Executor — без-аргументный
+                // привязывается к Looper текущего потока, поэтому подписываемся с main-потока.
+                Handler(Looper.getMainLooper()).post {
+                    if (!callStateWatchRequested || callStateCallback != null) return@post
+                    @Suppress("DEPRECATION")
+                    val listener =
+                        object : PhoneStateListener() {
+                            @Deprecated("Deprecated in Java")
+                            override fun onCallStateChanged(state: Int, phoneNumber: String?) {
+                                onSystemCallState(state)
+                            }
+                        }
+                    @Suppress("DEPRECATION")
+                    manager.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
+                    callStateCallback = listener
+                }
+            }
+        }
+    }
+
+    private fun stopCallStateWatch() {
+        callStateWatchRequested = false
+        val callback = callStateCallback ?: return
+        runCatching {
+            val manager = telephonyManager ?: return@runCatching
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (callback as? TelephonyCallback)?.let { manager.unregisterTelephonyCallback(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                (callback as? PhoneStateListener)?.let { manager.listen(it, PhoneStateListener.LISTEN_NONE) }
+            }
+        }
+        callStateCallback = null
+    }
+
+    private fun startTimeout(callId: String, delayMs: Long, incoming: Boolean) {
+        cancelTimeout()
+        callTimeoutJob =
+            scope.launch {
+                delay(delayMs)
+                if (incoming) {
+                    val current = _incomingCall.value
+                    if (current?.id == callId) {
+                        applyTransition(SimCallStateMachine.onRingTimeout(current, clock.nowMillis()))
+                    }
+                } else {
+                    val current = _activeCall.value
+                    if (current?.id == callId && current.state == CallState.DIALING) {
+                        applyTransition(SimCallStateMachine.onIdle(_incomingCall.value, current, clock.nowMillis()))
+                    }
+                }
+            }
+    }
+
+    private fun cancelTimeout() {
+        callTimeoutJob?.cancel()
+        callTimeoutJob = null
+    }
+
+    // ---------- Персистентность и журналы ----------
+
     private suspend fun persistSession(call: CallSession) {
         withContext(dispatchers.io) { database.callDao().upsertSession(call.toEntity()) }
     }
 
     private fun rebuildCallLog() {
         val appEntries = dbSessions.map { it.toLogEntry() }
-        _callLog.value = (appEntries + systemLogEntries).distinctBy { it.id }.sortedByDescending { it.startedAt }
+        _callLog.value = CallLogDeduper.merge(appEntries, systemLogEntries)
     }
 
     private suspend fun refreshCallLog() {

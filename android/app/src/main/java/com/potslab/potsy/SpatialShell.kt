@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -72,6 +73,7 @@ import com.potslab.potsy.feature.stickers.StickersScreen
 import com.potslab.potsy.feature.stickers.StickersViewModel
 import com.potslab.potsy.feature.telephony.ActiveAiCallScreen
 import com.potslab.potsy.feature.telephony.OutgoingCallPreviewScreen
+import com.potslab.potsy.feature.telephony.ScreeningPolicyStore
 import com.potslab.potsy.feature.telephony.TelephonyScreen
 import com.potslab.potsy.feature.telephony.TelephonyViewModel
 import com.potslab.potsy.feature.vault.VaultGraphScreen
@@ -121,6 +123,7 @@ private val LINK_TABS = listOf("Компаньон", "Звонки", "AI Hub", "
 @Composable
 fun SpatialShell(repos: PotsyRepositories) {
     val colors = LocalPotsyColors.current
+    val appContext = LocalContext.current.applicationContext
 
     val pulseVm: PulseViewModel = viewModel(key = "pulse", factory = viewModelFactory { initializer { PulseViewModel(repos.pulse, repos.stickers) } })
     val recordingVm: RecordingDetailViewModel =
@@ -136,7 +139,10 @@ fun SpatialShell(repos: PotsyRepositories) {
     val companionVm: CompanionViewModel =
         viewModel(key = "companion", factory = viewModelFactory { initializer { CompanionViewModel(repos.companion, repos.companionBle) } })
     val telephonyVm: TelephonyViewModel =
-        viewModel(key = "telephony", factory = viewModelFactory { initializer { TelephonyViewModel(repos.telephony, repos.telephonyGateway) } })
+        viewModel(
+            key = "telephony",
+            factory = viewModelFactory { initializer { TelephonyViewModel(repos.telephony, repos.telephonyGateway, ScreeningPolicyStore(appContext)) } },
+        )
     val settingsVm: SettingsViewModel = viewModel(key = "settings", factory = viewModelFactory { initializer { SettingsViewModel(repos.settings) } })
 
     val pulseState by pulseVm.uiState.collectAsStateWithLifecycle()

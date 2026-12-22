@@ -69,6 +69,8 @@ class MockTelephonyGateway @Inject constructor(
 
     override fun roleState(): StateFlow<TelephonyRoleState> = _roleState.asStateFlow()
 
+    override val supportsIncomingSimulation: Boolean = true
+
     override fun callLog(): Flow<List<CallLogEntry>> = _callLog
 
     override fun contacts(query: String): Flow<List<Contact>> =
@@ -85,7 +87,7 @@ class MockTelephonyGateway @Inject constructor(
                 id = id,
                 party = CallParty(draft.contactName, draft.phoneNumber),
                 direction = com.potslab.potsy.core.model.CallDirection.OUTGOING,
-                mode = CallMode.SIP_VOIP,
+                mode = draft.mode,
                 state = CallState.IDLE,
                 startedAt = clock.nowMillis(),
                 goal = draft.goal,
@@ -99,6 +101,24 @@ class MockTelephonyGateway @Inject constructor(
     override suspend fun confirmCall(id: String): AppResult<CallSession> {
         val prepared = pendingCalls.remove(id) ?: return AppResult.Error("Нет подготовленного звонка: $id")
         val now = clock.nowMillis()
+        if (prepared.mode == CallMode.SIM_SCREENING) {
+            // Режим B: аудио остаётся у пользователя (системный набор), агент ведёт только суфлёр.
+            val simActive =
+                prepared.copy(
+                    state = CallState.ACTIVE_USER,
+                    startedAt = now,
+                    handsfree = false,
+                    audioRoute = AudioRoute.PHONE_MIC,
+                    summary = "SIM-звонок: аудио у пользователя, агент — суфлёр",
+                    recorded = false,
+                )
+            _activeCall.value = simActive
+            _transcript.value = emptyList()
+            return AppResult.Success(simActive)
+        }
+        if (prepared.mode != CallMode.SIP_VOIP) {
+            return AppResult.Error("Режим «${prepared.mode.label}» не подключён")
+        }
         val active =
             prepared.copy(
                 state = CallState.ACTIVE_AGENT,

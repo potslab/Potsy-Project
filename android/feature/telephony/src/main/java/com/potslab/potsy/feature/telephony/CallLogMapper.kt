@@ -60,3 +60,28 @@ object CallLogMapper {
 
     fun mapAll(rows: List<CallLogRow>): List<CallLogEntry> = rows.map(::map)
 }
+
+/**
+ * Слияние журнала приложения (`call_sessions`, id `log_*`) с системным `CallLog.Calls`
+ * (id `sys_*`): один и тот же SIM-звонок не дублируется. Совпадение — тот же номер
+ * (нормализованный) в окне [DEDUPE_WINDOW_MS]; чтобы не потерять длительность из
+ * системного журнала, она подставляется в запись приложения, если там 0.
+ */
+object CallLogDeduper {
+    const val DEDUPE_WINDOW_MS = 120_000L
+
+    fun merge(appEntries: List<CallLogEntry>, systemEntries: List<CallLogEntry>): List<CallLogEntry> {
+        val result = appEntries.map { app ->
+            val match = systemEntries.firstOrNull { sys -> sameCall(app, sys) }
+            if (app.durationMs == 0L && match != null && match.durationMs > 0L) app.copy(durationMs = match.durationMs) else app
+        }
+        val unmatchedSystem = systemEntries.filter { sys -> appEntries.none { app -> sameCall(app, sys) } }
+        return (result + unmatchedSystem).distinctBy { it.id }.sortedByDescending { it.startedAt }
+    }
+
+    private fun sameCall(app: CallLogEntry, system: CallLogEntry): Boolean {
+        if (app.mode != CallMode.SIM_SCREENING || system.mode != CallMode.SIM_SCREENING) return false
+        if (!PhoneNumberNormalizer.same(app.party.number, system.party.number)) return false
+        return kotlin.math.abs(app.startedAt - system.startedAt) <= DEDUPE_WINDOW_MS
+    }
+}

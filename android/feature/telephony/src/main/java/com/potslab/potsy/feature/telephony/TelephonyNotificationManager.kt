@@ -50,6 +50,12 @@ class TelephonyNotificationManager(private val context: Context) {
         manager.notify(idMissed(call.id), builder.buildMissed(call, decision))
     }
 
+    fun notifyActive(call: CallSession) {
+        if (!canNotify()) return
+        ensureChannels()
+        manager.notify(idActive(call.id), builder.buildActiveCall(call))
+    }
+
     fun notifySchedule(schedule: ScheduledCall, missed: Boolean) {
         if (!canNotify()) return
         ensureChannels()
@@ -64,7 +70,10 @@ class TelephonyNotificationManager(private val context: Context) {
 
     fun cancelIncoming(callId: String) {
         manager.cancel(idIncoming(callId))
-        manager.cancel(idMissed(callId))
+    }
+
+    fun cancelActive(callId: String) {
+        manager.cancel(idActive(callId))
     }
 
     fun cancelSchedule(id: String) {
@@ -87,6 +96,8 @@ class TelephonyNotificationManager(private val context: Context) {
         fun idIncoming(callId: String): Int = 4100 + (callId.hashCode() and 0x3FF)
 
         fun idMissed(callId: String): Int = 4600 + (callId.hashCode() and 0x3FF)
+
+        fun idActive(callId: String): Int = 4300 + (callId.hashCode() and 0x3FF)
 
         fun idSchedule(scheduleId: String): Int = 5100 + (scheduleId.hashCode() and 0x3FF)
 

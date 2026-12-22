@@ -19,6 +19,7 @@ import com.potslab.potsy.core.model.ScreeningDecision
 import com.potslab.potsy.core.model.SecretarySettings
 import com.potslab.potsy.core.model.TelephonyRoleState
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,10 +60,15 @@ data class TelephonyUiState(
     val scheduleRepeatIndex: Int = 0,
     val scheduleLimitIndex: Int = 1,
     val permissionsTick: Int = 0,
+    val supportsSimulation: Boolean = false,
+    val screeningPolicy: ScreeningPolicy = ScreeningPolicy(),
+    val blacklistDraft: String = "",
+    val whitelistDraft: String = "",
     val message: String? = null,
 ) {
     companion object {
         val SUB_TABS = listOf("Режимы", "Журнал", "Расписание")
+        val UNKNOWN_POLICY_OPTIONS = listOf("Пропускать (обычный звонок)", "Приглушать (тихий ринг)", "Отклонять", "Пропуск без уведомления")
         val TTS_VOICES = listOf("ru_irina_medium", "ru_dmitry_medium", "ru_openvoice_high", "cloud:alloy")
         val STT_VARIANTS = listOf("gigaam-v4-ctc-int8", "gigaam-v4-rnnt-int8", "gigaam-v4-multilingual-v2")
         val WHEN_OPTIONS = listOf("15 мин", "30 мин", "1 час", "2 часа", "Завтра 10:00")
@@ -92,6 +98,7 @@ data class TelephonyUiState(
 class TelephonyViewModel(
     private val repository: TelephonyRepository,
     private val gateway: TelephonyGateway,
+    private val policyStorage: ScreeningPolicyStorage,
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(TelephonyUiState())
@@ -99,6 +106,12 @@ class TelephonyViewModel(
     private val counter = AtomicInteger(0)
 
     init {
+        _ui.update {
+            it.copy(
+                screeningPolicy = policyStorage.load(),
+                supportsSimulation = gateway.supportsIncomingSimulation,
+            )
+        }
         gateway.refreshRoleState()
         viewModelScope.launch { repository.roleState.collect { s -> _ui.update { it.copy(roleState = s) } } }
         viewModelScope.launch { repository.incomingCall.collect { c -> _ui.update { it.copy(incoming = c) } } }
@@ -133,6 +146,66 @@ class TelephonyViewModel(
 
     fun postMessage(text: String) {
         _ui.update { it.copy(message = text) }
+    }
+
+    // ---------- Правила скрининга: списки и неизвестные номера ----------
+
+    fun updateBlacklistDraft(value: String) {
+        _ui.update { it.copy(blacklistDraft = value) }
+    }
+
+    fun updateWhitelistDraft(value: String) {
+        _ui.update { it.copy(whitelistDraft = value) }
+    }
+
+    fun addToBlacklist() {
+        val number = _ui.value.blacklistDraft.trim()
+        if (number.isEmpty()) {
+            _ui.update { it.copy(message = "Введите номер для чёрного списка") }
+            return
+        }
+        if (number in _ui.value.screeningPolicy.blacklist) {
+            _ui.update { it.copy(message = "Номер уже в чёрном списке") }
+            return
+        }
+        updatePolicy { it.copy(blacklist = it.blacklist + number) }
+        _ui.update { it.copy(blacklistDraft = "", message = "Добавлено в чёрный список: $number") }
+    }
+
+    fun addToWhitelist() {
+        val number = _ui.value.whitelistDraft.trim()
+        if (number.isEmpty()) {
+            _ui.update { it.copy(message = "Введите номер для белого списка") }
+            return
+        }
+        if (number in _ui.value.screeningPolicy.whitelist) {
+            _ui.update { it.copy(message = "Номер уже в белом списке") }
+            return
+        }
+        updatePolicy { it.copy(whitelist = it.whitelist + number) }
+        _ui.update { it.copy(whitelistDraft = "", message = "Добавлено в белый список: $number") }
+    }
+
+    fun removeFromBlacklist(number: String) {
+        updatePolicy { it.copy(blacklist = it.blacklist - number) }
+        _ui.update { it.copy(message = "Убрано из чёрного списка: $number") }
+    }
+
+    fun removeFromWhitelist(number: String) {
+        updatePolicy { it.copy(whitelist = it.whitelist - number) }
+        _ui.update { it.copy(message = "Убрано из белого списка: $number") }
+    }
+
+    fun setUnknownCallerPolicyByIndex(index: Int) {
+        val policy = UnknownCallerPolicy.entries.getOrNull(index) ?: return
+        updatePolicy { it.copy(unknownCallerPolicy = policy) }
+        _ui.update { it.copy(message = "Неизвестные номера: ${TelephonyUiState.UNKNOWN_POLICY_OPTIONS[index]}") }
+    }
+
+    private fun updatePolicy(transform: (ScreeningPolicy) -> ScreeningPolicy) {
+        val updated = transform(_ui.value.screeningPolicy)
+        policyStorage.save(updated)
+        _ui.update { it.copy(screeningPolicy = updated) }
     }
 
     fun selectMode(mode: CallMode) {
@@ -218,6 +291,7 @@ class TelephonyViewModel(
                 phoneNumber = state.draftPhone.trim().ifEmpty { null },
                 goal = goal,
                 scheduledAt = null,
+                mode = state.selectedMode,
             )
         viewModelScope.launch {
             when (val result = repository.prepareCall(draft)) {
@@ -240,7 +314,17 @@ class TelephonyViewModel(
     fun confirmCall() {
         val preview = _ui.value.outgoingPreview ?: return
         viewModelScope.launch {
-            when (val result = repository.confirmCall(preview.id)) {
+            // Прод-заглушка движка Режима A кидает NotImplementedError: не выпускаем его
+            // из viewModelScope (иначе краш Main), а показываем ошибку в UI.
+            val result =
+                try {
+                    repository.confirmCall(preview.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    AppResult.Error(e.message ?: "Движок звонка не подключён")
+                }
+            when (result) {
                 is AppResult.Success ->
                     _ui.update {
                         it.copy(
@@ -329,6 +413,10 @@ class TelephonyViewModel(
     }
 
     fun simulateIncomingCall() {
+        if (!_ui.value.supportsSimulation) {
+            _ui.update { it.copy(message = "В prod входящие звонки приходят из системного CallScreeningService") }
+            return
+        }
         viewModelScope.launch {
             val call = gateway.simulateIncomingCall(CallParty("Курьер (доставка)", "+7 (926) 000-11-22", "c_2"), CallMode.SIM_SCREENING)
             _ui.update { it.copy(message = if (call != null) "Входящий звонок: ${call.party.name}" else "Не удалось смоделировать звонок") }

@@ -58,6 +58,8 @@ data class CallDraft(
     val phoneNumber: String? = null,
     val goal: String,
     val scheduledAt: Long? = null,
+    /** Режим, выбранный пользователем в UI (SIM — ACTION_CALL, VoIP/SIP — движок Режима A). */
+    val mode: CallMode = CallMode.SIP_VOIP,
 )
 
 @Serializable
