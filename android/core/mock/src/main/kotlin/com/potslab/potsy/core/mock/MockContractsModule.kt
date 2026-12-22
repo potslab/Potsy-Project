@@ -20,9 +20,11 @@ import com.potslab.potsy.core.contracts.TelephonyGateway
 import com.potslab.potsy.core.contracts.TelephonyRepository
 import com.potslab.potsy.core.contracts.TtsProvider
 import com.potslab.potsy.core.contracts.VaultRepository
+import com.potslab.potsy.core.contracts.VoicePttController
 import com.potslab.potsy.core.mock.agent.MockAgentOrchestrator
 import com.potslab.potsy.core.mock.agent.MockDeviceTools
 import com.potslab.potsy.core.mock.agent.MockMcpClient
+import com.potslab.potsy.core.mock.audio.MockVoicePttController
 import com.potslab.potsy.core.mock.companion.MockCompanionBleClient
 import com.potslab.potsy.core.mock.providers.MockEmbeddingProvider
 import com.potslab.potsy.core.mock.providers.MockLlmProvider
@@ -73,6 +75,8 @@ abstract class MockContractsModule {
     @Binds @Singleton abstract fun bindRagEngine(impl: MockRagEngine): RagEngine
 
     @Binds @Singleton abstract fun bindAudioPipelineService(impl: MockAudioPipelineService): AudioPipelineService
+
+    @Binds @Singleton abstract fun bindVoicePttController(impl: MockVoicePttController): VoicePttController
 
     @Binds @Singleton abstract fun bindAgentOrchestrator(impl: MockAgentOrchestrator): AgentOrchestrator
 
