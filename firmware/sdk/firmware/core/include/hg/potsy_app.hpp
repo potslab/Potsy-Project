@@ -117,8 +117,10 @@ class App {
   }
   // The port restarts the chip for OTA_CTRL {"cmd":"reboot"}.
   std::function<void()> on_reboot;
-  // The port drops the BLE bond (menu "Забыть телефон").
+  // The port drops the BLE bond (menu "Забыть телефон" / stale bond).
   std::function<void()> on_forget_bond;
+  // Short local chirp on an incoming call or sticker (docs/08 §4.3).
+  std::function<void()> on_alert;
 
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
@@ -164,7 +166,8 @@ class App {
   Screen screen() const { return screen_; }
   Avatar avatar() const { return avatar_; }
   bool ptt_active() const { return ptt_active_; }
-  bool mic_wanted() const { return ptt_active_; }
+  // One owner of the microphone: an active PTT hold, and never while muted.
+  bool mic_wanted() const { return ptt_active_ && !muted_; }
   bool call_talk() const { return ptt_active_ && call_.phase == CallPhase::Active; }
   bool muted() const { return muted_; }
   bool mic_muted() const { return muted_; }

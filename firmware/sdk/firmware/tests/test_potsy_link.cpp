@@ -936,3 +936,232 @@ TEST("potsy render smoke: every screen draws content on 240x240") {
   a.render(c, 9100);
   CHECK(counts_ink() > 2000);
 }
+
+// ---------------------------------------------------------------------------
+// Audit additions: framing edges, range checks, alert, mute, localization.
+
+TEST("potsy framing: zero length, byte-by-byte, MTU cap and 2048 JSON") {
+  CHECK_EQ(Framer::max_chunk(23), static_cast<size_t>(20));
+  CHECK_EQ(Framer::max_chunk(247), static_cast<size_t>(244));
+  CHECK_EQ(Framer::max_chunk(517), static_cast<size_t>(247));  // cap at 247
+  CHECK_EQ(Framer::max_chunk(3), static_cast<size_t>(20));
+
+  // A zero length is invalid: drop and resync; the next frame still parses.
+  Framer rx(kCtrlCap);
+  std::vector<uint8_t> frame;
+  const uint8_t zero[4] = {0x00, 0x00, 0x01, 0x02};
+  CHECK(!rx.feed(zero, sizeof(zero), frame));
+  CHECK_EQ(rx.dropped(), static_cast<size_t>(1));
+  const std::vector<uint8_t> ping = encode_ping();
+  const uint8_t good[3] = {1, 0, kPing};
+  CHECK(rx.feed(good, sizeof(good), frame));
+  CHECK(frame == ping);
+
+  // Byte-by-byte reassembly of a two-byte payload.
+  Framer small(kCtrlCap);
+  const std::vector<uint8_t> pong = encode_pong(0x11223344u);
+  std::vector<uint8_t> wire = {5, 0};
+  wire.insert(wire.end(), pong.begin(), pong.end());
+  bool got = false;
+  for (size_t i = 0; i < wire.size(); ++i) {
+    got = small.feed(&wire[i], 1, frame);
+    if (i + 1 < wire.size()) CHECK(!got);
+  }
+  CHECK(got);
+  CHECK(frame == pong);
+
+  // A full-size 2048-byte JSON payload round-trips at MTU 247 in chunks <= 244.
+  std::vector<uint8_t> big(2048);
+  for (size_t i = 0; i < big.size(); ++i) big[i] = static_cast<uint8_t>('a' + (i % 26));
+  std::vector<std::vector<uint8_t>> chunks;
+  CHECK(Framer::send(big.data(), big.size(), 247, [&chunks](const uint8_t* c, size_t n) {
+    chunks.emplace_back(c, c + n);
+    return true;
+  }));
+  CHECK_EQ(chunks.size(), static_cast<size_t>(9));  // 2050 / 244 = 8.4
+  for (const auto& c : chunks) CHECK(c.size() <= static_cast<size_t>(244));
+  Framer rx2(kJsonCap);
+  std::vector<uint8_t> out_big;
+  got = false;
+  for (const auto& c : chunks) {
+    CHECK(!got);
+    got = rx2.feed(c.data(), c.size(), frame);
+    if (got) out_big = frame;
+  }
+  CHECK(got);
+  CHECK(out_big == big);
+
+  // 242-byte payload + 2-byte length fills a 247-MTU notification exactly.
+  std::vector<uint8_t> edge(242, 0x55);
+  int n = 0;
+  CHECK(Framer::send(edge.data(), edge.size(), 247, [&n](const uint8_t*, size_t) {
+    ++n;
+    return true;
+  }));
+  CHECK_EQ(n, 1);
+  n = 0;
+  std::vector<uint8_t> edge2(243, 0x55);
+  CHECK(Framer::send(edge2.data(), edge2.size(), 247, [&n](const uint8_t*, size_t) {
+    ++n;
+    return true;
+  }));
+  CHECK_EQ(n, 2);
+}
+
+TEST("potsy ctrl: out-of-range enum args are rejected") {
+  const std::vector<uint8_t> bad_call = {kCallState, 9, 0, 0, 0, 0, 0, 0};
+  CHECK(!parse_ctrl(bad_call.data(), bad_call.size()).valid);
+  const std::vector<uint8_t> bad_dir = {kCallState, kCallRinging, 2, 0, 0, 0, 0, 0};
+  CHECK(!parse_ctrl(bad_dir.data(), bad_dir.size()).valid);
+  const std::vector<uint8_t> bad_action = {kCallAction, 9};
+  CHECK(!parse_ctrl(bad_action.data(), bad_action.size()).valid);
+  const std::vector<uint8_t> bad_ptt = {kPttState, 3};
+  CHECK(!parse_ctrl(bad_ptt.data(), bad_ptt.size()).valid);
+  const std::vector<uint8_t> bad_ping = {kPing, 0};
+  CHECK(!parse_ctrl(bad_ping.data(), bad_ping.size()).valid);
+}
+
+TEST("potsy pairing: accept sends PING; no-window link-up stays offline") {
+  FakeStorage st;
+  App a;
+  a.attach_storage(&st);
+  a.set_device_id(kDev);
+  a.tick(1000);
+  // Encrypted leg with neither a window nor a bond: no HELLO, stays offline.
+  a.on_link_up(false);
+  CHECK(a.take_out().empty());
+  CHECK(a.link() == LinkState::Offline);
+
+  a.begin_pairing(2000);
+  a.on_link_up(false);
+  auto out = a.take_out();
+  CHECK(has_ctrl(out, kPairHello));
+  CHECK(a.link() == LinkState::Pairing);
+
+  const std::vector<uint8_t> accept = {kPairAccept, kDev[0], kDev[1], kDev[2], kDev[3], kDev[4], kDev[5]};
+  feed_ctrl(a, accept);
+  out = a.take_out();
+  CHECK(a.bonded());
+  CHECK(a.link() == LinkState::Linked);
+  CHECK(has_ctrl(out, kPing));  // fresh session confirmed right away
+  CHECK_EQ(st.kv["potsy_bonded"], std::string("1"));
+
+  // Reconnect on the stored bond: PING, no HELLO, no code.
+  App b;
+  FakeStorage st2;
+  st2.kv["potsy_bonded"] = "1";
+  b.attach_storage(&st2);
+  b.set_device_id(kDev);
+  b.tick(1000);
+  CHECK(b.bonded());
+  b.on_link_up(true);
+  out = b.take_out();
+  CHECK(b.link() == LinkState::Linked);
+  CHECK(has_ctrl(out, kPing));
+  CHECK(!has_ctrl(out, kPairHello));
+}
+
+TEST("potsy alert: short chirp only on UI_STATE into call/stickers") {
+  FakeStorage st;
+  App a = linked_app(st);
+  int alerts = 0;
+  a.on_alert = [&alerts] { ++alerts; };
+  feed(a, Channel::UiState, "{\"screen\":\"stickers\",\"avatar\":\"idle\",\"link\":\"linked\"}");
+  CHECK_EQ(alerts, 1);
+  // Same screen again: not a transition.
+  feed(a, Channel::UiState, "{\"screen\":\"stickers\",\"avatar\":\"idle\",\"link\":\"linked\"}");
+  CHECK_EQ(alerts, 1);
+  feed(a, Channel::UiState, "{\"screen\":\"agent\",\"avatar\":\"thinking\",\"link\":\"linked\"}");
+  CHECK_EQ(alerts, 1);
+  feed(a, Channel::UiState, "{\"screen\":\"call\",\"avatar\":\"idle\",\"link\":\"linked\"}");
+  CHECK_EQ(alerts, 2);
+  feed(a, Channel::UiState, "{\"screen\":\"idle\",\"avatar\":\"idle\",\"link\":\"linked\"}");
+  CHECK_EQ(alerts, 2);
+}
+
+TEST("potsy call: mute stops the mic, remote end cancels PTT") {
+  FakeStorage st;
+  App a = linked_app(st);
+  CallStateMsg cs;
+  cs.state = kCallRinging;
+  cs.caller = "Пряный";
+  feed_ctrl(a, encode_call_state(cs));
+  cs.state = kCallActiveAgent;
+  feed_ctrl(a, encode_call_state(cs));
+  CHECK(a.call().phase == CallPhase::Active);
+  a.take_out();
+
+  // DOWN click mutes: hold TALK produces no PTT_STATE and no mic.
+  tap(a, kBtnDown, 2000);
+  CHECK(a.muted());
+  CHECK(!a.mic_wanted());
+  a.on_key(kBtnTalk, true, 3000);
+  a.tick(3200);
+  CHECK(!a.ptt_active());
+  CHECK(!a.mic_wanted());
+  auto out = a.take_out();
+  CHECK(!has_ctrl(out, kPttState));
+  a.on_key(kBtnTalk, false, 3300);
+  a.tick(3400);
+  CHECK(!has_ctrl(a.take_out(), kPttState));
+
+  // Unmute, then hold PTT: START and mic on.
+  tap(a, kBtnDown, 4000);
+  CHECK(!a.muted());
+  a.take_out();
+  a.on_key(kBtnTalk, true, 5000);
+  a.tick(5160);
+  CHECK(a.ptt_active());
+  CHECK(a.mic_wanted());
+  out = a.take_out();
+  CHECK(has_ctrl(out, kPttState));
+
+  // Phone ends the call while held: PTT_CANCEL is sent and the hold stops.
+  cs.state = kCallEnded;
+  feed_ctrl(a, encode_call_state(cs));
+  CHECK(!a.ptt_active());
+  CHECK(!a.mic_wanted());
+  CHECK(!a.muted());
+  CHECK(a.call().phase == CallPhase::Ended);
+  out = a.take_out();
+  bool cancel = false;
+  for (const auto& m : out)
+    if (m.channel == Channel::Ctrl && m.data.size() == 2 && m.data[0] == kPttState &&
+        m.data[1] == kPttCancel)
+      cancel = true;
+  CHECK(cancel);
+
+  // Link drop also clears PTT and mute.
+  a.on_key(kBtnTalk, true, 6000);
+  a.tick(6100);
+  a.on_link_down("test");
+  CHECK(!a.ptt_active());
+  CHECK(!a.muted());
+}
+
+TEST("potsy localization: stored RU re-seeds the offline demo, menu toggle too") {
+  FakeStorage st;
+  st.kv["potsy_lang"] = "1";
+  App a;
+  a.attach_storage(&st);
+  a.tick(1000);
+  CHECK_EQ(a.settings().lang, static_cast<uint8_t>(1));
+  CHECK(!a.chat().empty());
+  CHECK(a.chat()[0].text.find("Закажи") != std::string::npos);
+  CHECK(!a.stickers().empty());
+  CHECK(a.stickers()[0].title.find("Пряный") != std::string::npos);
+
+  // Toggling the language in Menu item 2 re-seeds the demo in EN.
+  a.on_gesture(kBtnUp, kClick, 2000);  // Idle -> Menu
+  CHECK(a.screen() == Screen::Menu);
+  tap(a, kBtnUp, 2100);      // 0 -> 5 (wrap)
+  CHECK_EQ(a.menu_index(), static_cast<uint8_t>(5));
+  tap(a, kBtnDown, 2600);    // 5 -> 0
+  tap(a, kBtnDown, 3100);    // 0 -> 1
+  tap(a, kBtnDown, 3600);    // 1 -> 2
+  CHECK_EQ(a.menu_index(), static_cast<uint8_t>(2));
+  tap(a, kBtnTalk, 4100);    // select language
+  CHECK_EQ(a.settings().lang, static_cast<uint8_t>(0));
+  CHECK(a.chat()[0].text.find("Book") != std::string::npos);
+  CHECK_EQ(st.kv["potsy_lang"], std::string("0"));
+}

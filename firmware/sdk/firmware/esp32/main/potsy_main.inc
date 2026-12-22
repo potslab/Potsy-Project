@@ -22,8 +22,10 @@
 #include "hg/canvas.hpp"
 #include "hg/potsy_app.hpp"
 #include "hg/potsy_link.hpp"
+#include "hg/tones.hpp"
 #include "nvs_flash.h"
 #include "opus.h"
+#include "potsy_glue.hpp"
 #include "port.hpp"
 #include "port_potsy_ble.hpp"
 
@@ -167,9 +169,14 @@ void init_nvs() {
 
 void run() {
   init_nvs();
+  const hgp::BoardConfig& board = hgp::board_config();
   hgp::events::init();
   if (!g_storage.begin()) ESP_LOGE(TAG, "NVS storage failed: settings stay in RAM");
-  const hgp::BoardConfig& board = hgp::board_config();
+  potsy_glue::set_storage(&g_storage);
+  g_app.set_mascot([](hg::Canvas& c, int cx, int top_y, int avail_h, uint32_t now_ms, bool talking,
+                      bool listening) {
+    potsy_glue::draw_hero(c, cx, top_y, avail_h, now_ms, talking, 0, listening);
+  });
   const esp_app_desc_t* desc = esp_app_get_description();
   ESP_LOGI(TAG, "Potsy %s on %s", desc ? desc->version : kFirmwareVersion, board.name);
 
@@ -206,6 +213,12 @@ void run() {
   g_app.set_ota_info(next ? next->size : 0, running ? running->label : "ota_0");
   g_app.on_reboot = [] { esp_restart(); };
   g_app.on_forget_bond = [] { g_ble.forget(); };
+  g_app.on_alert = [] {
+    static const hg::Tone kAlert[] = {{880, 70, 30, 8000}, {1320, 90, 0, 8000}};
+    const std::vector<int16_t> pcm = hg::synth_tones(kAlert, 2, kSpeakerRate, 0);
+    g_speaker.write(pcm.data(), pcm.size());
+  };
+  g_app.device_status().board = board.name;
 
   g_ble.begin(g_storage);
   g_ble.on_up = [] { g_app.on_link_up(g_app.bonded() && !g_app.pairing_active()); };
@@ -213,6 +226,7 @@ void run() {
     ESP_LOGW(TAG, "ble down: %s", why);
     g_app.on_link_down(why);
   };
+  g_ble.on_bond_lost = [] { g_app.set_bonded(false); };
   g_ble.on_ctrl = [](const uint8_t* p, size_t n) { g_app.on_ctrl(p, n); };
   g_ble.on_json = [](Channel ch, std::string_view text) { g_app.on_json(ch, text); };
   g_ble.on_audio = on_audio;
@@ -262,9 +276,10 @@ void run() {
     }
     g_ble.tick(now);
 
-    // 3. Outbound messages from the App to the phone.
+    // 3. Outbound messages from the App to the phone. App already counted them
+    // (note_tx at queue time); the port only reports acceptance here.
     for (const OutMsg& m : g_app.take_out()) {
-      if (g_ble.send(m.channel, m.data.data(), m.data.size())) g_app.note_tx();
+      g_ble.send(m.channel, m.data.data(), m.data.size());
     }
 
     // 4. Microphone ownership: PTT or an active call (mic_wanted covers both).

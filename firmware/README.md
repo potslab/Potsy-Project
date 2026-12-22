@@ -71,18 +71,32 @@ Connections only).
 | `OTA_CTRL` | `…5e08` | JSON-фрейм (`info`, `info_result`, `reboot`; `begin`→`ota_not_supported`) |
 
 - Фрейминг CTRL/JSON: `[len:u16le][payload]`, notify режется по `MTU-3`; MTU
-  запрашивается 247. Аудио не фреймируется.
+  запрашивается 247 (`ble_att_set_preferred_mtu(247)`). Фрейм режется по
+  `min(MTU,247)-3` (244 Б при 247). `len=0`/`len>cap` — resync. Аудио не фреймируется.
+  Исходящие кадры пишутся по одному write-with-response за раз (очередь 32).
+- Порядок после подключения: `exchange_mtu` → поиск сервиса `…5e01` → обнаружение 7
+  характеристик → подписка CCCD `0001` по очереди на 6 характеристик (downlink, ctrl, ui,
+  chat, sticker, ota; uplink не подписывается) → `security_initiate`. Телефон обязан
+  отвечать на каждую CCCD-запись; отказ = разрыв и повтор.
 - CTRL-опкоды: `01 PING`, `02 PONG`, `10 BUTTON`, `11 TIME_SYNC`, `20 CALL_STATE`,
   `21 CALL_ACTION`, `30 PAIR_HELLO`, `31 PAIR_ACCEPT`, `32 PAIR_REJECT`,
-  `40 PTT_STATE`, `7F ACK`.
+  `40 PTT_STATE`, `7F ACK`. Значения enum вне диапазонов (`state>4`, `dir>1`, `action>5`,
+  `ptt>2`) и неверные длины отвергаются парсером.
 - Привязка: LE Secure Connections + **passkey entry** (6-значный код с экрана;
   Just Works/legacy запрещены: `CONFIG_BT_NIMBLE_SM_SC_ONLY=1`,
   `CONFIG_BT_NIMBLE_SM_LEGACY` снят, плюс рантайм-гейт в `ENC_CHANGE`), bond в
   NVS (`CONFIG_BT_NIMBLE_NVS_PERSIST=y`), затем прикладное подтверждение
-  `PAIR_HELLO` → `PAIR_ACCEPT`.
+  `PAIR_HELLO` → `PAIR_ACCEPT`. После `PAIR_ACCEPT` устройство сразу шлёт `PING`.
 - PTT: hold TALK → `PTT_STATE START` → Opus-пакет каждые 60 мс в
   `AUDIO_UPLINK` → отпускание → `PTT_STATE STOP`. Входящий `AUDIO_DOWNLINK`
-  декодируется в динамик (включая звонок).
+  декодируется в динамик (включая звонок). В активном звонке `DOWN` = mute:
+  `mic_wanted()` false, удержание TALK даёт тост «Микрофон выключен»; завершение
+  звонка при удержании шлёт `PTT_STATE CANCEL`.
+- `UI_STATE`: устройство применяет `screen`/`avatar`/`battery`/`clock`/`title`/`subtitle`/
+  `badge`; короткий писк (880/1320 Гц) только при переходе экрана на `call`/`stickers`.
+- Устаревший bond (телефон забыл устройство, разрыв `0x06 PIN or key missing` или
+  `ENC_CHANGE` fail): устройство стирает SMP-bond и `potsy_bonded`, уходит в `OFFLINE`;
+  нужно заново открыть окно привязки в меню.
 
 Реализация: `sdk/firmware/core/src/potsy_link.cpp` (протокол без платформы),
 `sdk/firmware/core/src/potsy_app.cpp` (экраны/кнопки/логика),
@@ -116,12 +130,16 @@ python3 tools/make_merged.py zhengchen-154      # -> release/firmware/potsy-zhen
 # обновляет release/firmware/SHA256SUMS.firmware (sha256sum -c SHA256SUMS.firmware)
 ```
 
-## Прошивка плат
+## Как прошить и привязать к телефону
+
+### 1. Прошить плату
 
 **Кубик** (`xiaozhi-cube-154`), native USB-JTAG `/dev/ttyACM0`, автосброс:
 
 ```bash
-esptool --chip esp32s3 -p /dev/ttyACM0 -b 460800 write_flash 0x0 \
+esptool --chip esp32s3 -p /dev/ttyACM0 -b 460800 \
+  --before default_reset --after hard_reset \
+  write_flash -z --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 \
   release/firmware/potsy-xiaozhi-cube-154-merged.bin
 ```
 
@@ -137,7 +155,59 @@ esptool --chip esp32s3 --port /dev/ttyUSB0 --baud 460800 \
   release/firmware/potsy-zhengchen-154-merged.bin
 ```
 
+`--flash-mode dio` — безопасный режим для обоих; обе платы N16R8 (16 МБ), merged
+обязателен для zhengchen (таблица разделов зашита в образе). После записи
+`--after hard_reset` на кубике, на zhengchen — нажать RST вручную.
+
 Физические платы не прошиваются агентами без явного разрешения владельца.
+
+### 2. Что должно быть на экране после прошивки
+
+`Idle` с часами (uptime до `TIME_SYNC`), маскотом Потсиком, бейджем `OFFLINE` и
+батареей. Кнопки работают сразу: `TALK` клик — Agent, `TALK` double — цикл
+экранов, `UP`/`DOWN` — листание, `DOWN` long в Idle — громкость. Без телефона
+доступно офлайн-демо и меню; PTT-удержание показывает «Нет связи с телефоном».
+
+### 3. Последовательность привязки (Android + устройство)
+
+Роли: **устройство — GATT client (central)**, **телефон — GATT server (peripheral)**.
+SMP: устройство `DISPLAY_ONLY`, Android `KeyboardDisplay` → LE Secure Connections
+**passkey entry**, Android показывает системный диалог ввода кода.
+
+1. **На устройстве**: `Idle` → `UP` (или `DOWN` до `Menu`) → пункт
+   **«Привязать телефон»** (`TALK` = выбрать). Экран покажет `PAIRING`, 6-значный
+   код и «Введите код на телефоне»; окно открыто 120 с, устройство сканирует.
+2. **На телефоне**: в приложении Pots запустить привязку — поднять GATT server с
+   сервисом `7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` (+ 7 характеристик) и
+   рекламировать сервис и/или имя `Potsy` (в `ADV_IND` или scan response —
+   устройство сканирует активно).
+3. Устройство находит рекламу (по UUID сервиса или имени `Potsy`), подключается,
+   запрашивает MTU 247, обнаруживает характеристики, подписывается на 6 CCCD
+   (телефон обязан принять каждую CCCD-запись `0001` в `handle+1`) и инициирует
+   LE SC pairing.
+4. Android показывает **системный диалог** «Введите код сопряжения»; пользователь
+   вводит 6 цифр с экрана устройства. После успеха bond сохраняется в NVS обеих
+   сторон (у устройства `CONFIG_BT_NIMBLE_NVS_PERSIST=y`).
+5. Устройство шлёт `CTRL.PAIR_HELLO [deviceId 6Б][код 6 ASCII]`; приложение сверяет
+   код/`deviceId`, запоминает адрес и `deviceId` и отвечает
+   `CTRL.PAIR_ACCEPT [deviceId 6Б]` (чужой `deviceId` игнорируется). На
+   `PAIR_REJECT` (пусто) окно закрывается, bond не сохраняется.
+6. На `PAIR_ACCEPT` устройство пишет `potsy_bonded=1` в NVS, переходит в `LINKED` и
+   сразу шлёт `CTRL.PING`. Телефон отвечает `CTRL.PONG [seq:u32]` и далее шлёт
+   `TIME_SYNC`, `UI_STATE`, `CHAT_STREAM`, `STICKER_ALERT`, `CALL_STATE`; устройство
+   шлёт `BUTTON`, `PTT_STATE`, `CALL_ACTION`, ответы стикеров и `AUDIO_UPLINK`.
+7. **Переподключение** (bond сохранён): устройство само сканирует (backoff 4 с → 60 с),
+   подключается, шифрует сохранённым LTK без диалога и без кода, подписывает CCCD,
+   шлёт `PING`; `PAIR_HELLO` не отправляется.
+8. **Забыть/перепривязать**: в меню устройства «Забыть телефон» (стирает SMP-bond и
+   NVS-флаг) и удалить привязку в Bluetooth Android. Если телефон исчез из списка
+   («забыл» устройство), при попытке подключения Android рвёт связь с `0x06 PIN or
+   key missing` — устройство само сбрасывает bond и уходит в `OFFLINE`, после чего
+   нужно заново открыть окно привязки в меню.
+9. Ожидаемое поведение после `LINKED`: статус-бар `LINKED`, время с телефона,
+   экран следует `UI_STATE`, входящий звонок и стикер сопровождаются коротким писком
+   (только при переходе на `Call`/`Stickers`), PTT-удержание шлёт `PTT_STATE START` →
+   Opus-пакеты → `STOP`.
 
 ## Тесты
 
@@ -150,12 +220,16 @@ cmake --build build/host -j8
 ctest --test-dir build/host --output-on-failure
 ```
 
-`hg_potsy_tests` (`tests/test_potsy_link.cpp`) — фрейминг `[len u16le]` и MTU,
-все CTRL-опкоды и отказы парсеров, JSON-схемы `UI_STATE`/`CHAT_STREAM`/
-`STICKER_ALERT`/`OTA_CTRL`, deviceId и код привязки, жесты (click/double/long/hold),
-кнопочная таблица всех экранов, офлайн-демо и PTT-подсказка, привязка
-(HELLO/ACCEPT/REJECT/bond), чат/стикер/звонок/OTA, меню и NVS, рендер всех
-экранов 240×240. Те же Potsy Link-кейсы входят в `hg_core_tests`.
+`hg_potsy_tests` (`tests/test_potsy_link.cpp`, 25 кейсов) — фрейминг `[len u16le]`,
+нулевая длина/resync, побайтовая сборка, граница MTU и 2048-байтный JSON, все
+CTRL-опкоды и отказы парсеров (включая диапазоны enum), JSON-схемы `UI_STATE`/
+`CHAT_STREAM`/`STICKER_ALERT`/`OTA_CTRL`, deviceId и код привязки, жесты
+(click/double/long/hold), кнопочная таблица всех экранов, офлайн-демо и
+PTT-подсказка, привязка (HELLO/ACCEPT/REJECT/bond/PING/переподключение без кода),
+чат/стикер/звонок/OTA, mute и `PTT_STATE CANCEL` при завершении звонка, писк
+`on_alert` на переходе в Call/Stickers, локализация RU-демо из NVS и переключение
+языка в меню, меню и NVS, рендер всех экранов 240×240. Те же Potsy Link-кейсы
+входят в `hg_core_tests`.
 
 Счёт берите из вывода (`[ ok ]` против `[FAIL]`), а не из хвоста лога.
 
@@ -172,6 +246,10 @@ ctest --test-dir build/host --output-on-failure
 
 - OTA по BLE — только `info`/`reboot` (`begin` → `ota_not_supported`); полный OTA
   обновлением через USB/merged.
+- В активном звонке `DOWN` = mute: PTT-удержание при mute не стартует (тост),
+  mute сбрасывается при завершении звонка/разрыве/новом входящем.
+- Офлайн-истории чата/стикеров в NVS нет; после перезагрузки — демо на выбранном языке.
+- Таймаут экрана (30 с, `potsy_toff`) в v1 меняется только через NVS, пункта меню нет.
 - Подтверждение на реальной плате (экран, кнопки, звук, BLE) — только при
   подключённом устройстве и с разрешения владельца.
 

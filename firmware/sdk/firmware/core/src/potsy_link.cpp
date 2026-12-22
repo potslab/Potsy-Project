@@ -39,10 +39,14 @@ std::string field_str(const json::Value& v, std::string_view key, std::string_vi
 
 Framer::Framer(size_t cap) : cap_(cap) {}
 
+size_t Framer::max_chunk(size_t mtu) {
+  size_t chunk = mtu > 3 ? mtu - 3 : 20;
+  return chunk > 247 ? 247 : chunk;
+}
+
 bool Framer::send(const uint8_t* payload, size_t len, size_t mtu,
                   const std::function<bool(const uint8_t*, size_t)>& write) {
-  size_t chunk = mtu > 3 ? mtu - 3 : 20;
-  if (chunk > 247) chunk = 247;
+  const size_t chunk = max_chunk(mtu);
   const uint8_t head[2] = {static_cast<uint8_t>(len & 0xff), static_cast<uint8_t>((len >> 8) & 0xff)};
   const size_t total = 2 + len;
   size_t off = 0;
@@ -65,13 +69,15 @@ bool Framer::feed(const uint8_t* data, size_t len, std::vector<uint8_t>& frame) 
   for (;;) {
     if (acc_.size() < 2) return false;
     const uint16_t want = static_cast<uint16_t>(acc_[0] | (acc_[1] << 8));
-    if (want > cap_) {
-      // Oversized or corrupt length: drop everything buffered and resync.
+    if (want == 0 || want > cap_) {
+      // Zero, oversized or corrupt length: drop everything buffered and
+      // resync (the phone's StreamDecoder shifts a byte; both sides treat the
+      // frame as lost and accept the next frame boundary).
       acc_.clear();
       ++dropped_;
       return false;
     }
-    if (acc_.size() < 2 + want) return false;
+    if (acc_.size() < static_cast<size_t>(2) + want) return false;
     frame.assign(acc_.begin() + 2, acc_.begin() + 2 + want);
     acc_.erase(acc_.begin(), acc_.begin() + 2 + want);
     return true;
@@ -158,6 +164,8 @@ CtrlMsg parse_ctrl(const uint8_t* p, size_t len) {
       m.call.state = a[0];
       m.call.dir = a[1];
       m.call.flags = a[2];
+      if (m.call.state > kCallEnded) return bad("CALL_STATE state out of range");
+      if (m.call.dir > 1) return bad("CALL_STATE dir out of range");
       size_t off = 3;
       const uint16_t clen = get_u16(a + off);
       off += 2;
@@ -176,6 +184,7 @@ CtrlMsg parse_ctrl(const uint8_t* p, size_t len) {
     case kCallAction:
       if (n != 1) return bad("CALL_ACTION needs 1 arg");
       m.action = a[0];
+      if (m.action > kActCallback) return bad("CALL_ACTION action out of range");
       m.valid = true;
       return m;
     case kPairHello:
@@ -194,6 +203,7 @@ CtrlMsg parse_ctrl(const uint8_t* p, size_t len) {
     case kPttState:
       if (n != 1) return bad("PTT_STATE needs 1 arg");
       m.ptt = a[0];
+      if (m.ptt > kPttCancel) return bad("PTT_STATE state out of range");
       m.valid = true;
       return m;
     case kAck:

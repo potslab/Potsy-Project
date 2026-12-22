@@ -2,6 +2,9 @@
 # 1.54" 240x240 ST7789 over SPI, raw-I2S MEMS microphone, raw-I2S speaker amp,
 # BOOT=TALK (GPIO0), VOL+ (40) / VOL- (39), power latch on GPIO21.
 CONFIG_IDF_TARGET="esp32s3"
+# 16 MB flash (N16R8 module): the base defaults assume 4 MB.
+# CONFIG_ESPTOOLPY_FLASHSIZE_4MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y

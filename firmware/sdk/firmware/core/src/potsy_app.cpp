@@ -163,6 +163,8 @@ void App::attach_storage(Storage* s) {
   settings_.load(*s);
   const auto b = s->get("potsy_bonded");
   bonded_ = b && *b == "1";
+  // Re-seed the offline demo in the stored language (the constructor ran in EN).
+  seed_demo();
 }
 
 void App::set_device_id(const uint8_t id[6]) { memcpy(device_id_, id, 6); }
@@ -287,12 +289,18 @@ uint8_t App::backlight_percent() const { return screen_on() ? settings_.backligh
 
 void App::on_link_up(bool bonded) {
   ping_pending_ = false;
-  if (pairing_ || !bonded) {
+  if (pairing_) {
     link_ = LinkState::Pairing;
     // PAIR_HELLO = [opcode][deviceId 6B][code 6 ASCII digits]
     const std::vector<uint8_t> hello = encode_pair_hello(device_id_, pair_code_.c_str());
     send_ctrl(hello);
     note_tx();
+    dirty_ = true;
+    return;
+  }
+  if (!bonded) {
+    // Encrypted session without a bond or an open window: nothing to say.
+    link_ = LinkState::Offline;
     dirty_ = true;
     return;
   }
@@ -314,6 +322,7 @@ void App::on_link_down(std::string_view) {
     // pairing window stays open: the next leg sends a fresh HELLO
   }
   if (ptt_active_) ptt_active_ = false;
+  muted_ = false;
   if (call_.phase == CallPhase::Active) call_.state = kCallIdle;
   avatar_phone_.clear();
   gestures_.reset();
@@ -412,6 +421,10 @@ std::vector<OutMsg> App::take_out() {
 }
 
 void App::ptt_start(uint32_t now) {
+  if (muted_) {
+    show_toast(tr("Mic muted", "Микрофон выключен"), now, 1200);
+    return;
+  }
   if (link_ != LinkState::Linked) {
     show_toast(tr("No phone link", "Нет связи с телефоном"), now, 1800);
     offline_err_until_ms_ = now + 1800;
@@ -431,7 +444,6 @@ void App::ptt_stop(uint32_t now) {
   if (!ptt_active_) return;
   (void)now;
   ptt_active_ = false;
-  muted_ = false;
   send_ctrl(encode_ptt_state(kPttStop));
   note_tx();
   if (call_.phase == CallPhase::Active) call_.state = kCallActiveAgent;
@@ -613,6 +625,7 @@ void App::menu_select(uint32_t now) {
     case 2:
       settings_.lang = settings_.lang ? 0 : 1;
       if (storage_) settings_.save(*storage_);
+      if (chat_demo_ || sticker_demo_) seed_demo();
       show_toast(settings_.lang ? "Язык: RU" : "Language: EN", now);
       break;
     case 3:
@@ -671,6 +684,7 @@ void App::handle_ctrl_msg(const CtrlMsg& m, uint32_t now) {
       switch (m.call.state) {
         case kCallIdle:
           call_.phase = CallPhase::None;
+          muted_ = false;
           if (screen_ == Screen::Call) set_screen(Screen::Idle);
           break;
         case kCallRinging:
@@ -679,6 +693,7 @@ void App::handle_ctrl_msg(const CtrlMsg& m, uint32_t now) {
             call_.duration_ms = 0;
             call_.started_ms = now;
             call_.ended_ms = 0;
+            muted_ = false;
           }
           call_.phase = CallPhase::Ringing;
           set_screen(Screen::Call);
@@ -693,6 +708,12 @@ void App::handle_ctrl_msg(const CtrlMsg& m, uint32_t now) {
           if (call_.phase == CallPhase::Active) call_.duration_ms = now - call_.started_ms;
           call_.phase = CallPhase::Ended;
           call_.ended_ms = now;
+          muted_ = false;
+          if (ptt_active_) {
+            ptt_active_ = false;
+            send_ctrl(encode_ptt_state(kPttCancel));
+            note_tx();
+          }
           set_screen(Screen::Call);
           break;
         default:
@@ -708,6 +729,9 @@ void App::handle_ctrl_msg(const CtrlMsg& m, uint32_t now) {
         ping_seq_ = now;
         ping_pending_ = true;
         ping_sent_ms_ = now;
+        // Confirm the fresh session right away, as on a bonded reconnect.
+        send_ctrl(encode_ping());
+        note_tx();
         show_toast(tr("Paired", "Привязано"), now, 2000);
       }
       break;
@@ -760,11 +784,14 @@ void App::handle_ui_state(std::string_view text) {
   badge_stickers_ = m.badge_stickers;
   badge_unread_ = m.badge_unread;
   if (m.has_clock) set_time(m.epoch, m.tz_min);
+  const Screen before = screen_;
   if (m.screen == "idle") set_screen(Screen::Idle);
   else if (m.screen == "agent") set_screen(Screen::Agent);
   else if (m.screen == "stickers") set_screen(Screen::Stickers);
   else if (m.screen == "call") set_screen(Screen::Call);
   else if (m.screen == "menu") set_screen(Screen::Menu);
+  // Short chirp only when the phone moves us onto Call or Stickers (§4.3).
+  if (screen_ != before && (screen_ == Screen::Call || screen_ == Screen::Stickers) && on_alert) on_alert();
 }
 
 void App::clear_demo() {
@@ -1325,7 +1352,7 @@ void App::draw_pair_overlay(Canvas& c, uint32_t now) {
     pretty += pair_code_[i];
   }
   draw_centered(c, 98, pretty.empty() ? "------" : pretty, 3, kText);
-  draw_centered(c, 132, tr("Enter code in app", "Введите код в приложении"), 1, kDim);
+  draw_centered(c, 132, tr("Enter code on phone", "Введите код на телефоне"), 1, kDim);
   const std::string left = std::to_string(pair_seconds_left()) + "s";
   draw_centered(c, 158, left, 1, kAmber);
 }

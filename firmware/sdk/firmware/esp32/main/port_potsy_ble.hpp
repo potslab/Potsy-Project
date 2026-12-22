@@ -12,8 +12,10 @@
 #if CONFIG_BT_NIMBLE_ENABLED && (CONFIG_HG_BOARD_XIAOZHI_CUBE_154 || CONFIG_HG_BOARD_ZHENGCHEN_154)
 
 #include <atomic>
+#include <deque>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "hg/potsy_link.hpp"
 
@@ -78,6 +80,7 @@ class PotsyBle {
 
   std::function<void()> on_up;                 // encrypted + subscribed
   std::function<void(const char*)> on_down;    // a live link dropped
+  std::function<void()> on_bond_lost;          // SMP bond gone (stale/unpaired); App clears its flag
   // Inbound traffic, already deframed: CTRL payload (opcode first), one JSON
   // text per JSON characteristic, one raw Opus packet per AUDIO_DOWNLINK
   // notification.
@@ -95,8 +98,20 @@ class PotsyBle {
   void load_bond();
   void save_bond();
   void clear_bond();
-  bool write_framed(uint16_t handle, const uint8_t* payload, size_t len);
-  bool gatt_write_flat(uint16_t handle, const uint8_t* data, uint16_t len);
+  // One CCCD write at a time: ATT allows one outstanding request per link and
+  // the NimBLE GATTC proc pool is 4 (six CCCDs never fit).
+  void write_next_cccd();
+  // Outbound frames are serialized the same way: one write-with-response in
+  // flight, chunks of Framer::max_chunk(mtu).
+  bool pump_tx();
+  void clear_tx() { txq_.clear(); tx_busy_ = false; }
+  void handle_stale_bond(const char* why);
+
+  struct TxItem {
+    hg::potsy::Channel ch = hg::potsy::Channel::Ctrl;
+    std::vector<uint8_t> bytes;  // framed for CTRL/JSON, raw for AUDIO_UPLINK
+    size_t off = 0;
+  };
 
   hg::Storage* storage_ = nullptr;
   bool nimble_inited_ = false;
@@ -118,7 +133,11 @@ class PotsyBle {
   uint8_t handles_found_ = 0;
   uint8_t subscribed_ = 0;
   uint8_t subscribed_done_ = 0;
+  uint8_t cccd_idx_ = 0;
   uint32_t generation_ = 0;
+  std::deque<TxItem> txq_;
+  bool tx_busy_ = false;
+  static constexpr size_t kTxQueueMax = 32;
   hg::potsy::Framer ctrl_fr_{hg::potsy::kCtrlCap};
   hg::potsy::Framer ui_fr_{hg::potsy::kJsonCap};
   hg::potsy::Framer chat_fr_{hg::potsy::kJsonCap};

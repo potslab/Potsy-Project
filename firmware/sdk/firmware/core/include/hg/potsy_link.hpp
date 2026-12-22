@@ -110,14 +110,20 @@ class Framer {
  public:
   explicit Framer(size_t cap);
 
+  // Largest ATT payload per chunk for a negotiated MTU: MTU-3, capped at the
+  // 247-byte MTU the device asks for. The port and send() share this rule.
+  static size_t max_chunk(size_t mtu);
+
   // TX: prefixes the length and slices the stream into chunks of at most
-  // mtu-3 bytes. False when a chunk write refused (the rest stops).
+  // max_chunk(mtu) bytes. False when a chunk write refused (the rest stops).
   static bool send(const uint8_t* payload, size_t len, size_t mtu,
                    const std::function<bool(const uint8_t*, size_t)>& write);
 
   // RX: feeds one notification; when a complete payload has arrived, copies it
-  // into `frame` and returns true. A length above cap resyncs: everything
-  // buffered (including the rest of this notification) is dropped.
+  // into `frame` and returns true. Call again with (nullptr, 0) to drain other
+  // frames that arrived in the same chunk. A zero length or a length above cap
+  // resyncs: everything buffered (including the rest of this notification) is
+  // dropped.
   bool feed(const uint8_t* data, size_t len, std::vector<uint8_t>& frame);
   void reset() { acc_.clear(); }
   size_t cap() const { return cap_; }

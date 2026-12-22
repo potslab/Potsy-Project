@@ -10,6 +10,7 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "host/ble_att.h"
 #include "host/ble_gap.h"
 #include "host/ble_gatt.h"
 #include "host/ble_hs.h"
@@ -47,6 +48,7 @@ std::atomic<bool> s_host_up{false};
 // Host-task-only: SC evidence for this leg (a passkey action seen in
 // PASSKEY_ACTION) + the passkey to inject for the current pairing window.
 std::atomic<bool> s_sc_evidence{false};
+std::atomic<bool> s_passkey_valid{false};
 std::atomic<uint32_t> s_passkey{0};
 
 uint32_t now_ms() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
@@ -196,11 +198,12 @@ int gap_event_cb(ble_gap_event* ev, void*) {
       // comparison and OOB are refused — the spec demands passkey entry.
       const uint8_t action = ev->passkey.params.action;
       if (action == BLE_SM_IOACT_DISP || action == BLE_SM_IOACT_INPUT) {
-        const uint32_t pk = s_passkey.load();
-        if (pk == 0) {
-          ESP_LOGW(TAG, "passkey action %u without an open pairing window: pairing stalls", action);
+        if (!s_passkey_valid.load()) {
+          ESP_LOGW(TAG, "passkey action %u without an open pairing window: dropping the leg", action);
+          ble_gap_terminate(ev->passkey.conn_handle, 0x05);
           return 0;
         }
+        const uint32_t pk = s_passkey.load();
         s_sc_evidence = true;
         ble_sm_io io{};
         io.action = action;
@@ -328,6 +331,7 @@ void PotsyBle::clear_bond() {
 void PotsyBle::open_pairing(uint32_t now, uint32_t passkey, const std::string& code) {
   if (!nimble_inited_) start_nimble();
   s_passkey = passkey;
+  s_passkey_valid = true;
   code_text_ = code;
   pairing_ = true;
   pairing_until_ms_ = now + kPairWindowMs;
@@ -340,6 +344,7 @@ void PotsyBle::cancel_pairing() {
   if (!pairing_) return;
   pairing_ = false;
   s_passkey = 0;
+  s_passkey_valid = false;
   ESP_LOGI(TAG, "pairing window closed");
   if (state_ == State::Scanning) {
     ble_gap_disc_cancel();
@@ -348,7 +353,7 @@ void PotsyBle::cancel_pairing() {
   if (state_ == State::Connecting) {
     ble_gap_conn_cancel();
     drop_link("pairing cancelled");
-  } else if (state_ == State::Up && !bonded_) {
+  } else if ((state_ == State::Up || state_ == State::Ready) && !bonded_) {
     drop_link("pairing cancelled");
   }
 }
@@ -380,6 +385,9 @@ void PotsyBle::start_nimble() {
   ble_hs_cfg.sm_sc = 1;
   ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
   ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+  // Ask for the spec's MTU 247 (NimBLE's sdkconfig default is 256) before the
+  // first exchange_mtu; the chunking helper shares the same 247 cap.
+  ble_att_set_preferred_mtu(kPreferredMtu);
   // GAP/GATT server for the standard Device Name only (Android reads 0x2A00
   // from the ATT server during its pairing prompt); the Potsy characteristics
   // stay client-side.
@@ -403,6 +411,7 @@ void PotsyBle::tick(uint32_t now) {
   if (pairing_ && now > pairing_until_ms_) {
     pairing_ = false;
     s_passkey = 0;
+    s_passkey_valid = false;
     ESP_LOGI(TAG, "pairing window expired");
     if (state_ == State::Scanning) {
       ble_gap_disc_cancel();
@@ -427,6 +436,9 @@ void PotsyBle::tick(uint32_t now) {
     case State::Up:
       if (deadline_ms_ && now > deadline_ms_) drop_link("step timeout");
       break;
+    case State::Ready:
+      pump_tx();
+      break;
     default:
       break;
   }
@@ -436,7 +448,9 @@ void PotsyBle::start_scan() {
   ble_gap_disc_params p{};
   p.itvl = 96;   // 60 ms
   p.window = 48; // 30 ms
-  p.passive = 1;
+  // Active scan: the phone may carry the service UUID in ADV_IND and the
+  // name "Potsy" in its scan response (we match either).
+  p.passive = 0;
   p.filter_duplicates = 1;  // one report per advertiser per pass
   const int rc = ble_gap_disc(BLE_OWN_ADDR_PUBLIC, static_cast<int32_t>(kScanWindowMs), &p,
                               gap_event_cb, nullptr);
@@ -482,8 +496,10 @@ void PotsyBle::drop_link(const char* why) {
     state_ = State::Idle;
   }
   h_up_ = h_down_ = h_ctrl_ = h_ui_ = h_chat_ = h_sticker_ = h_ota_ = 0;
-  handles_found_ = subscribed_ = subscribed_done_ = 0;
+  handles_found_ = subscribed_ = subscribed_done_ = cccd_idx_ = 0;
   encrypted_ = false;
+  clear_tx();
+  mtu_ = 23;
   ctrl_fr_.reset();
   ui_fr_.reset();
   chat_fr_.reset();
@@ -558,15 +574,23 @@ void PotsyBle::on_link_event(const PotsyLinkEvent& e) {
       break;
     }
     case PotsyLinkEvent::kDisconnected: {
+      const bool stale_bond_leg = e.a == 0x06 && bonded_ && !pairing_;
       char why[64];
       snprintf(why, sizeof(why), "disconnected: 0x%02x %s", e.a, hci_reason_name(e.a));
+      if (stale_bond_leg) {
+        // The phone dropped us because its bond is gone ("PIN or key missing"):
+        // forget the local SMP record and both bond flags so the next attempt
+        // is a fresh pairing instead of an endless retry loop.
+        handle_stale_bond(why);
+        break;
+      }
       drop_link(why);
       break;
     }
     case PotsyLinkEvent::kMtu:
       mtu_ = e.a >= 23 ? e.a : 23;
       ESP_LOGI(TAG, "mtu %u", mtu_);
-      {
+      if (state_ == State::Up && handles_found_ == 0) {
         ble_uuid_any_t u;
         uuid_from(kSvcUuidBytes, u);
         if (ble_gattc_disc_svc_by_uuid(conn_, &u.u, svc_disc_cb, nullptr) != 0) drop_link("disc failed");
@@ -598,31 +622,46 @@ void PotsyBle::on_link_event(const PotsyLinkEvent& e) {
         break;
       }
       // Subscribe to the six phone→device characteristics over their CCCDs;
-      // AUDIO_UPLINK is written, never subscribed.
+      // AUDIO_UPLINK is written, never subscribed. One write at a time: the
+      // GATTC proc pool is 4 and ATT allows one outstanding request anyway.
       subscribed_done_ = 6;
-      for (const uint16_t h : {h_down_, h_ctrl_, h_ui_, h_chat_, h_sticker_, h_ota_}) {
-        const uint8_t cccd[2] = {0x01, 0x00};  // notifications
-        if (ble_gattc_write_flat(conn_, static_cast<uint16_t>(h + 1), cccd, sizeof(cccd), cccd_cb,
-                                 nullptr) != 0) {
-          drop_link("cccd refused");
-          return;
-        }
-      }
+      subscribed_ = 0;
+      cccd_idx_ = 0;
       deadline_ms_ = now + kGattTimeoutMs;
+      write_next_cccd();
       break;
     case PotsyLinkEvent::kCccdDone:
       if (e.a != 0) {
         drop_link("cccd failed");
         break;
       }
-      if (++subscribed_ == subscribed_done_) {
-        if (encrypted_) {
-          session_up();
+      ++subscribed_;
+      if (subscribed_ < subscribed_done_) {
+        write_next_cccd();
+        break;
+      }
+      if (encrypted_) {
+        session_up();
+        break;
+      }
+      // A bonded reconnect restores encryption from the stored LTK; if the
+      // local bond record is gone, pairing would stall with no passkey window.
+      if (!pairing_) {
+        ble_gap_conn_desc d{};
+        ble_store_key_sec key{};
+        ble_store_value_sec sec{};
+        bool have_bond = false;
+        if (ble_gap_conn_find(conn_, &d) == 0) {
+          key.peer_addr = d.peer_id_addr;
+          have_bond = ble_store_read_peer_sec(&key, &sec) == 0 && sec.ltk_present;
+        }
+        if (!have_bond) {
+          handle_stale_bond("bonded flag without an SMP record");
           break;
         }
-        deadline_ms_ = now + kSecureTimeoutMs;
-        if (ble_gap_security_initiate(conn_) != 0) drop_link("security failed");
       }
+      deadline_ms_ = now + kSecureTimeoutMs;
+      if (ble_gap_security_initiate(conn_) != 0) drop_link("security failed");
       break;
     case PotsyLinkEvent::kEncrypted:
       encrypted_ = true;
@@ -630,18 +669,44 @@ void PotsyBle::on_link_event(const PotsyLinkEvent& e) {
       break;
     case PotsyLinkEvent::kEncFailed: {
       // A stale peer bond (the phone forgot us, or its keys no longer match)
-      // must not loop forever: drop the SMP record so the next leg pairs fresh.
-      ble_gap_conn_desc d;
-      if (conn_ != 0xffff && ble_gap_conn_find(conn_, &d) == 0) {
-        ble_store_util_delete_peer(&d.peer_id_addr);
-      }
-      drop_link("encryption failed");
+      // must not loop forever: drop the SMP record and both bond flags so the
+      // next leg pairs fresh instead of retrying an LTK the phone rejected.
+      handle_stale_bond("encryption failed");
       break;
     }
     case PotsyLinkEvent::kWriteDone:
-      if (e.a != 0) drop_link("write failed");
+      if (e.a != 0) {
+        drop_link("write failed");
+        break;
+      }
+      tx_busy_ = false;
+      pump_tx();
       break;
   }
+}
+
+void PotsyBle::write_next_cccd() {
+  const uint16_t handles[6] = {h_down_, h_ctrl_, h_ui_, h_chat_, h_sticker_, h_ota_};
+  if (cccd_idx_ >= 6) return;
+  const uint16_t h = handles[cccd_idx_];
+  if (h == 0) {
+    drop_link("cccd handle missing");
+    return;
+  }
+  const uint8_t cccd[2] = {0x01, 0x00};  // notifications
+  if (ble_gattc_write_flat(conn_, static_cast<uint16_t>(h + 1), cccd, sizeof(cccd), cccd_cb, nullptr) != 0) {
+    drop_link("cccd refused");
+    return;
+  }
+  ++cccd_idx_;
+}
+
+void PotsyBle::handle_stale_bond(const char* why) {
+  ble_gap_conn_desc d{};
+  if (conn_ != 0xffff && ble_gap_conn_find(conn_, &d) == 0) ble_store_util_delete_peer(&d.peer_id_addr);
+  clear_bond();
+  if (on_bond_lost) on_bond_lost();
+  drop_link(why);
 }
 
 void PotsyBle::on_rx(const uint8_t* data, size_t len) {
@@ -657,73 +722,129 @@ void PotsyBle::on_rx(const uint8_t* data, size_t len) {
     return;
   }
   std::vector<uint8_t> frame;
-  bool got = false;
+  Framer* fr = nullptr;
   switch (ch) {
-    case Channel::Ctrl:
-      got = ctrl_fr_.feed(data, len, frame);
-      if (got && on_ctrl) on_ctrl(frame.data(), frame.size());
-      break;
-    case Channel::UiState:
-      got = ui_fr_.feed(data, len, frame);
-      if (got && on_json) on_json(ch, std::string_view(reinterpret_cast<const char*>(frame.data()), frame.size()));
-      break;
-    case Channel::Chat:
-      got = chat_fr_.feed(data, len, frame);
-      if (got && on_json) on_json(ch, std::string_view(reinterpret_cast<const char*>(frame.data()), frame.size()));
-      break;
-    case Channel::Sticker:
-      got = sticker_fr_.feed(data, len, frame);
-      if (got && on_json) on_json(ch, std::string_view(reinterpret_cast<const char*>(frame.data()), frame.size()));
-      break;
-    case Channel::Ota:
-      got = ota_fr_.feed(data, len, frame);
-      if (got && on_json) on_json(ch, std::string_view(reinterpret_cast<const char*>(frame.data()), frame.size()));
-      break;
-    default:
-      break;
+    case Channel::Ctrl: fr = &ctrl_fr_; break;
+    case Channel::UiState: fr = &ui_fr_; break;
+    case Channel::Chat: fr = &chat_fr_; break;
+    case Channel::Sticker: fr = &sticker_fr_; break;
+    case Channel::Ota: fr = &ota_fr_; break;
+    default: break;
   }
+  if (!fr) return;
+  // One notification may carry the tail of one frame and more whole frames:
+  // drain every complete frame from the buffer before returning.
+  bool got = false;
+  bool first = true;
+  do {
+    got = fr->feed(first ? data : nullptr, first ? len : 0, frame);
+    first = false;
+    if (!got) break;
+    if (ch == Channel::Ctrl) {
+      if (on_ctrl) on_ctrl(frame.data(), frame.size());
+    } else if (on_json) {
+      on_json(ch, std::string_view(reinterpret_cast<const char*>(frame.data()), frame.size()));
+    }
+  } while (got);
 }
 
 // ---------------------------------------------------------------------------
-// Outbound writes (app thread)
-
-bool PotsyBle::gatt_write_flat(uint16_t handle, const uint8_t* data, uint16_t len) {
-  // CTRL/JSON go with response; a refusal (e.a != 0) drops the link.
-  return ble_gattc_write_flat(conn_, handle, data, len, write_cb, nullptr) == 0;
-}
-
-bool PotsyBle::write_framed(uint16_t handle, const uint8_t* payload, size_t len) {
-  if (!ready_ || handle == 0) return false;
-  return Framer::send(payload, len, mtu_, [this, handle](const uint8_t* c, size_t n) {
-    return gatt_write_flat(handle, c, static_cast<uint16_t>(n));
-  });
-}
+// Outbound writes (app thread). One ATT write-with-response in flight at a
+// time: NimBLE's GATTC proc pool is 4 and the ATT protocol allows only one
+// outstanding request, so a 2048-byte JSON frame (9 chunks) or a burst of
+// CTRL/audio writes is queued and pumped chunk by chunk from kWriteDone.
 
 bool PotsyBle::send(Channel ch, const uint8_t* payload, size_t len) {
-  if (!ready_) return false;
+  if (!ready_ || conn_ == 0xffff) return false;
+  if (txq_.size() >= kTxQueueMax) return false;
+  TxItem it;
+  it.ch = ch;
   if (ch == Channel::AudioUp) {
-    if (h_up_ == 0) return false;
+    if (h_up_ == 0 || !payload || len == 0) return false;
     // Raw Opus, one packet per write, within the ATT payload budget.
     const size_t att = mtu_ > 3 ? static_cast<size_t>(mtu_ - 3) : 20;
-    if (len > 240 || len > att) return false;
-    int rc = ble_gattc_write_no_rsp_flat(conn_, h_up_, payload, static_cast<uint16_t>(len));
-    if (rc != 0) rc = ble_gattc_write_flat(conn_, h_up_, payload, static_cast<uint16_t>(len), nullptr, nullptr);
-    return rc == 0;
+    if (len > att) return false;
+    it.bytes.assign(payload, payload + len);
+  } else {
+    size_t cap = 0;
+    switch (ch) {
+      case Channel::Ctrl: cap = kCtrlCap; break;
+      case Channel::UiState:
+      case Channel::Chat:
+      case Channel::Sticker:
+      case Channel::Ota: cap = kJsonCap; break;
+      default: return false;
+    }
+    if (!payload || len == 0 || len > cap) return false;
+    it.bytes.resize(len + 2);
+    it.bytes[0] = static_cast<uint8_t>(len & 0xff);
+    it.bytes[1] = static_cast<uint8_t>((len >> 8) & 0xff);
+    memcpy(it.bytes.data() + 2, payload, len);
   }
-  switch (ch) {
-    case Channel::Ctrl:
-      return len <= kCtrlCap && write_framed(h_ctrl_, payload, len);
-    case Channel::UiState:
-      return len <= kJsonCap && write_framed(h_ui_, payload, len);
-    case Channel::Chat:
-      return len <= kJsonCap && write_framed(h_chat_, payload, len);
-    case Channel::Sticker:
-      return len <= kJsonCap && write_framed(h_sticker_, payload, len);
-    case Channel::Ota:
-      return len <= kJsonCap && write_framed(h_ota_, payload, len);
-    default:
-      return false;
+  txq_.push_back(std::move(it));
+  pump_tx();
+  return true;
+}
+
+bool PotsyBle::pump_tx() {
+  if (!ready_ || tx_busy_ || conn_ == 0xffff) return false;
+  while (!txq_.empty()) {
+    TxItem& it = txq_.front();
+    if (it.ch == Channel::AudioUp) {
+      if (h_up_ == 0) {
+        txq_.pop_front();
+        continue;
+      }
+      const size_t att = mtu_ > 3 ? static_cast<size_t>(mtu_ - 3) : 20;
+      if (it.bytes.empty() || it.bytes.size() > att) {
+        txq_.pop_front();
+        continue;
+      }
+      int rc = ble_gattc_write_no_rsp_flat(conn_, h_up_, it.bytes.data(),
+                                           static_cast<uint16_t>(it.bytes.size()));
+      if (rc == 0) {
+        txq_.pop_front();
+        continue;
+      }
+      // Fall back to write-with-response when no-response is unavailable.
+      rc = ble_gattc_write_flat(conn_, h_up_, it.bytes.data(),
+                                static_cast<uint16_t>(it.bytes.size()), write_cb, nullptr);
+      if (rc == 0) {
+        txq_.pop_front();
+        tx_busy_ = true;
+        return true;
+      }
+      return false;  // transient: retried on the next tick
+    }
+    uint16_t handle = 0;
+    switch (it.ch) {
+      case Channel::Ctrl: handle = h_ctrl_; break;
+      case Channel::UiState: handle = h_ui_; break;
+      case Channel::Chat: handle = h_chat_; break;
+      case Channel::Sticker: handle = h_sticker_; break;
+      case Channel::Ota: handle = h_ota_; break;
+      default: break;
+    }
+    if (handle == 0) {
+      txq_.pop_front();
+      continue;
+    }
+    const size_t chunk = Framer::max_chunk(mtu_);
+    const size_t rem = it.bytes.size() - it.off;
+    const size_t n = rem < chunk ? rem : chunk;
+    if (n == 0) {
+      txq_.pop_front();
+      continue;
+    }
+    const int rc = ble_gattc_write_flat(conn_, handle, it.bytes.data() + it.off,
+                                        static_cast<uint16_t>(n), write_cb, nullptr);
+    if (rc != 0) return false;  // transient: retried on the next tick
+    it.off += n;
+    tx_busy_ = true;
+    if (it.off >= it.bytes.size()) txq_.pop_front();
+    return true;
   }
+  return true;
 }
 
 }  // namespace hgp
