@@ -50,7 +50,7 @@ data class PotsyColors(
         when (state) {
             AvatarState.IDLE -> neonCyan to neonViolet
             AvatarState.LISTENING -> neonCyan to neonMint
-            AvatarState.THINKING -> neonViolet to neonCyan
+            AvatarState.THINKING -> neonViolet to neonViolet
             AvatarState.SPEAKING -> neonCyan to neonMint
             AvatarState.AMBIENT_REC -> neonPulseMagenta to neonPulseMagenta
             AvatarState.CALL_ACTIVE -> neonPulseMagenta to neonAmber
