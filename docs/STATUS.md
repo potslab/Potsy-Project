@@ -1,5 +1,7 @@
 # STATUS — Potsy-Project на 2026-12-21 21:45 MSK (пауза по команде владельца)
 
+> **Актуальный handoff на паузу 2026-12-22 21:40** — [`HANDOFF.md`](HANDOFF.md). Ниже — исторический снимок.
+
 > **Исторический снимок** на момент паузы 2026-12-21 21:45 (HEAD тогда — `dbf81cb`, ветка
 > `wip/k3-rework`). Актуальное состояние на 2026-12-22 (HEAD `51ca321`) —
 > [`00_OVERVIEW_AND_HANDOFF.md`](00_OVERVIEW_AND_HANDOFF.md) §2, [`10_BACKEND_AGENT_TASKLIST.md`](10_BACKEND_AGENT_TASKLIST.md) §1.1 и
