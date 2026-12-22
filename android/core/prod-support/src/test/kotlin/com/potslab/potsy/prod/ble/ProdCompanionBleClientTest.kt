@@ -20,6 +20,7 @@ import com.potslab.potsy.core.model.CallSession
 import com.potslab.potsy.core.model.CallState
 import com.potslab.potsy.core.model.CallStateMsg
 import com.potslab.potsy.core.model.CallTranscriptEntry
+import com.potslab.potsy.core.model.CompanionDevice
 import com.potslab.potsy.core.model.CompanionLinkState
 import com.potslab.potsy.core.model.CompanionScreenPreview
 import com.potslab.potsy.core.model.Contact
@@ -130,6 +131,10 @@ class FakeBleTransport : PotsyBleTransport {
     fun connect() {
         connected = true
         listener?.onClientConnected(address ?: "AA:BB:CC:DD:EE:FF", -50)
+    }
+
+    fun failAdvertising(message: String = "Не удалось запустить BLE-рекламу (код 3)") {
+        listener?.onError(message)
     }
 
     fun dropConnection(reason: String? = null) {
@@ -529,6 +534,86 @@ class ProdCompanionBleClientTest {
             client.sendUiState(CompanionScreenPreview(title = "Ж".repeat(1100)))
             advanceUntilIdle()
             assertThat(events.filterIsInstance<BleEvent.Error>()).isNotEmpty()
+            job.cancel()
+        }
+
+    @Test
+    fun `async advertising failure resets advertising so retry starts advertising again`() =
+        runTest {
+            val dispatchers = TestDispatchers(UnconfinedTestDispatcher(testScheduler))
+            val client = newClient(dispatchers = dispatchers)
+            assertThat(client.startPairing()).isEqualTo(AppResult.Success(Unit))
+            advanceUntilIdle()
+            assertThat(transport.startAdvertisingCount).isEqualTo(1)
+            assertThat(client.state.value).isEqualTo(CompanionLinkState.PAIRING)
+
+            transport.failAdvertising()
+            advanceUntilIdle()
+            assertThat(client.state.value).isEqualTo(CompanionLinkState.ERROR)
+
+            assertThat(client.startPairing()).isEqualTo(AppResult.Success(Unit))
+            advanceUntilIdle()
+            assertThat(transport.startAdvertisingCount).isEqualTo(2)
+            assertThat(client.state.value).isEqualTo(CompanionLinkState.PAIRING)
+        }
+
+    @Test
+    fun `pair waits for paired hello and returns paired device`() =
+        runTest {
+            val dispatchers = TestDispatchers(UnconfinedTestDispatcher(testScheduler))
+            val client = newClient(dispatchers = dispatchers)
+            var result: AppResult<CompanionDevice>? = null
+            val job = launch(dispatchers.main) { result = client.pair("dev-1", code) }
+            transport.connect()
+            transport.write(
+                BleCharacteristic.CTRL_EVENTS,
+                BleFrameCodec.encodeCtrl(PotsyGatt.Opcodes.PAIR_HELLO, PotsyCtrlCodec.encodePairHello(deviceId, code)),
+            )
+            advanceUntilIdle()
+
+            assertThat(result).isInstanceOf(AppResult.Success::class.java)
+            val device = (result as AppResult.Success).value
+            assertThat(device.paired).isTrue()
+            assertThat(device.id).isEqualTo("112233445566")
+            assertThat(client.state.value).isEqualTo(CompanionLinkState.LINKED)
+            job.cancel()
+        }
+
+    @Test
+    fun `pair fails with error when device rejects code`() =
+        runTest {
+            val dispatchers = TestDispatchers(UnconfinedTestDispatcher(testScheduler))
+            val client = newClient(dispatchers = dispatchers)
+            var result: AppResult<CompanionDevice>? = null
+            val job = launch(dispatchers.main) { result = client.pair("dev-1", code) }
+            transport.connect()
+            transport.write(
+                BleCharacteristic.CTRL_EVENTS,
+                BleFrameCodec.encodeCtrl(
+                    PotsyGatt.Opcodes.PAIR_HELLO,
+                    PotsyCtrlCodec.encodePairHello(deviceId, "000000"),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertThat(result).isInstanceOf(AppResult.Error::class.java)
+            assertThat((result as AppResult.Error).message).contains("отклонена")
+            assertThat(client.device.value).isNull()
+            job.cancel()
+        }
+
+    @Test
+    fun `pair fails with error when device never confirms within pairing window`() =
+        runTest {
+            val dispatchers = TestDispatchers(UnconfinedTestDispatcher(testScheduler))
+            val client = newClient(dispatchers = dispatchers)
+            var result: AppResult<CompanionDevice>? = null
+            val job = launch(dispatchers.main) { result = client.pair("dev-1", code) }
+            advanceUntilIdle()
+
+            assertThat(result).isInstanceOf(AppResult.Error::class.java)
+            assertThat(client.device.value).isNull()
+            assertThat(client.state.value).isNotEqualTo(CompanionLinkState.LINKED)
             job.cancel()
         }
 }

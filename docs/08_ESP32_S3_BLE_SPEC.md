@@ -124,10 +124,13 @@ write-with-response за раз, кусками по `min(MTU,247)-3`; очер�
 
 ### 4.1a. Реализация на стороне телефона (контракт `CompanionBleClient`)
 
-- `PotsyGattServer` (Android `BluetoothGattServer` + `BluetoothLeAdvertiser`) регистрирует
+- `AndroidPotsyBleTransport` (реализация `PotsyBleTransport`: Android `BluetoothGattServer` +
+  `BluetoothLeAdvertiser`) по описанию сервиса из `PotsyGattSpec` регистрирует
   сервис `…5e01` с 7 характеристиками и CCCD `0x2902` на 6 notify-характеристиках
   (`AUDIO_DOWNLINK`, `CTRL_EVENTS`, `UI_STATE`, `CHAT_STREAM`, `STICKER_ALERT`, `OTA_CTRL`);
-  на descriptor write/CCCD отвечает `GATT_SUCCESS` и запоминает подписку.
+  на descriptor write/CCCD отвечает `GATT_SUCCESS` и запоминает подписку. Протокольный
+  движок — `PotsyLinkSession`, очередь notify — `NotifyPump`; Android-независимая часть
+  покрыта JVM-тестами.
 - `ADV_IND` несёт 128-битный UUID сервиса; scan response — service data `Potsy` под тем же
   UUID (Android не позволяет задать произвольное local name в рекламе без переименования
   адаптера, поэтому устройство матчит телефон по UUID сервиса; активный скан объединяет
@@ -138,7 +141,10 @@ write-with-response за раз, кусками по `min(MTU,247)-3`; очер�
   (до 32 сообщений); при `onNotificationSent` очередь двигается дальше.
 - Контракт `CompanionBleClient` расширен: `startPairing(): AppResult<Unit>` (режим привязки:
   GATT server + реклама + окно 120 с), `submitPairingCode(code): AppResult<Unit>` (6 цифр с
-  экрана устройства; сверяются с `PAIR_HELLO`), `stopPairing()`. События `BleEvent`:
+  экрана устройства; сверяются с `PAIR_HELLO`), `stopPairing()`, `pair(deviceId, code)`
+  (ждёт подтверждения `PAIR_HELLO`/`BleEvent.Paired` в окне привязки; по отказу или
+  таймауту 120 с возвращает `AppResult.Error`, фиктивный `paired=false` не выдаётся).
+  События `BleEvent`:
   `Button`, `PttFrame`, `CallAction`, `StickerAction`, `ChatFromDevice`, `Paired`, `Connected`,
   `Disconnected`, `OtaInfo`, `Error`.
 - `sendCallState(call)` шлёт и `UI_STATE` (`screen="call"`), и CTRL `CALL_STATE (0x20)`

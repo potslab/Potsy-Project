@@ -147,6 +147,7 @@ class ProdCompanionBleClient(
 
     private var sentSignal: CompletableDeferred<Boolean>? = null
     private var pendingOta: CompletableDeferred<BleEvent.OtaInfo>? = null
+    private var pendingPair: CompletableDeferred<AppResult<CompanionDevice>>? = null
     private var pairingJob: Job? = null
     private var transportOpen = false
     private var advertising = false
@@ -240,21 +241,24 @@ class ProdCompanionBleClient(
             val started = startPairing()
             if (started is AppResult.Error) return started
         }
-        val submitted = submitPairingCode(code)
-        if (submitted is AppResult.Error) return submitted
-        val linked = _device.value
-        if (linked != null && session.linked) return AppResult.Success(linked)
-        return AppResult.Success(
-            CompanionDevice(
-                id = deviceId.ifBlank { "pending" },
-                name = "Potsy",
-                address = transport.addressOrNull().orEmpty(),
-                firmwareVersion = session.firmwareVersion,
-                batteryPct = _preview.value.batteryPct,
-                buttonProfile = buttonProfile,
-                paired = false,
-            )
-        )
+        // Код локально принят, но привязка подтверждается только PAIR_HELLO от устройства:
+        // ждём BleEvent.Paired (или отказ/таймаут окна), не возвращая фиктивный paired=false.
+        val confirmation = CompletableDeferred<AppResult<CompanionDevice>>()
+        pendingPair = confirmation
+        try {
+            val submitted = submitPairingCode(code)
+            if (submitted is AppResult.Error) return submitted
+            val linked = _device.value
+            if (linked != null && session.linked && linked.paired) return AppResult.Success(linked)
+            val confirmed = withTimeoutOrNull(PAIR_CONFIRM_TIMEOUT_MS) { confirmation.await() }
+            return confirmed
+                ?: AppResult.Error(
+                    "Устройство $deviceId не подтвердило привязку за ${PotsyGatt.PAIRING_WINDOW_SEC} с — " +
+                        "проверьте код и режим привязки на устройстве"
+                )
+        } finally {
+            if (pendingPair === confirmation) pendingPair = null
+        }
     }
 
     override suspend fun forget() {
@@ -436,7 +440,12 @@ class ProdCompanionBleClient(
     }
 
     override fun onError(message: String) {
-        emitError("BLE: $message")
+        // Асинхронный отказ рекламы (`AdvertiseCallback.onStartFailure`) приходит сюда:
+        // транспорт уже сбросил callback, поэтому разрешаем повторный `startAdvertising`.
+        advertising = false
+        val error = "BLE: $message"
+        emitError(error)
+        pendingPair?.complete(AppResult.Error(error))
         if (!session.linked) setState(CompanionLinkState.ERROR)
     }
 
@@ -525,7 +534,7 @@ class ProdCompanionBleClient(
                 val hex = event.deviceId.joinToString("") { "%02X".format(it) }
                 val now = clock.nowMillis()
                 val rssiValue = _device.value?.rssi ?: DEFAULT_RSSI
-                _device.value =
+                val pairedDevice =
                     CompanionDevice(
                         id = hex,
                         name = "Potsy",
@@ -537,8 +546,10 @@ class ProdCompanionBleClient(
                         paired = true,
                         rssi = rssiValue,
                     )
+                _device.value = pairedDevice
                 wasLinked = true
                 setState(CompanionLinkState.LINKED)
+                pendingPair?.complete(AppResult.Success(pairedDevice))
             }
             is BleEvent.Connected -> {
                 pairingMode = false
@@ -578,6 +589,7 @@ class ProdCompanionBleClient(
                 }
             }
             is BleEvent.Error -> {
+                pendingPair?.complete(AppResult.Error(event.message))
                 if (_state.value != CompanionLinkState.LINKED) setState(CompanionLinkState.ERROR)
             }
             else -> Unit
@@ -619,6 +631,7 @@ class ProdCompanionBleClient(
     companion object {
         const val OTA_TIMEOUT_MS = 3_000L
         const val NOTIFY_ACK_TIMEOUT_MS = 500L
+        const val PAIR_CONFIRM_TIMEOUT_MS = PotsyGatt.PAIRING_WINDOW_SEC * 1000L
         const val DEFAULT_RSSI = -54
     }
 }
