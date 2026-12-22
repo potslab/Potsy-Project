@@ -18,6 +18,13 @@ enum class TurnStatus { RUNNING, AWAITING_CONFIRMATION, DONE, CANCELLED, ERROR }
 enum class ArtifactType { COMPARISON_TABLE, PLAN, DOCUMENT, HTML, MARKDOWN, QUOTE_CARD }
 
 @Serializable
+data class ChatToolCall(
+    val id: String,
+    val name: String,
+    val argumentsJson: String = "{}",
+)
+
+@Serializable
 data class ChatMessage(
     val id: String,
     val role: ChatRole,
@@ -26,6 +33,10 @@ data class ChatMessage(
     val source: AgentSource? = null,
     val turnId: String? = null,
     val isStreaming: Boolean = false,
+    /** Идентификатор tool call для сообщения роли TOOL (OpenAI `tool_call_id`). */
+    val toolCallId: String? = null,
+    /** Запрошенные моделью вызовы инструментов в сообщении ASSISTANT. */
+    val toolCalls: List<ChatToolCall> = emptyList(),
 )
 
 @Serializable

@@ -185,6 +185,18 @@ class ProdAiStore(
         dataStore.edit { prefs ->
             prefs[KEY_ROUTING] = ProdJson.encodeToString(RoutingProfile.serializer(), profile)
         }
+        // Единый источник для RoutingLlmProvider/StoreNetworkPolicy: держим RoutingPolicy в синхроне.
+        val current = settings.routingPolicy.value
+        settings.setRoutingPolicy(
+            current.copy(
+                profile = profile,
+                allowCloud = if (profile == RoutingProfile.AIR_GAP) false else if (current.profile == RoutingProfile.AIR_GAP) true else current.allowCloud,
+                fallbackToCloud =
+                    if (profile == RoutingProfile.AIR_GAP) false
+                    else if (current.profile == RoutingProfile.AIR_GAP) true
+                    else current.fallbackToCloud,
+            )
+        )
         rebuildConfigs()
     }
 
@@ -305,10 +317,18 @@ class ProdAiStore(
 
     override suspend fun routingProfile(): RoutingProfile {
         ensureLoaded()
-        return _routingProfile.value
+        val privacy = settings.snapshotPrivacy()
+        val policy = settings.routingPolicy.value
+        if (privacy.airGap || policy.profile == RoutingProfile.AIR_GAP || _routingProfile.value == RoutingProfile.AIR_GAP) {
+            return RoutingProfile.AIR_GAP
+        }
+        return if (_routingProfile.value != RoutingProfile.HYBRID) _routingProfile.value else policy.profile
     }
 
-    override suspend fun airGapEnabled(): Boolean = settings.snapshotPrivacy().airGap
+    override suspend fun airGapEnabled(): Boolean {
+        val privacy = settings.snapshotPrivacy()
+        return privacy.airGap || settings.routingPolicy.value.profile == RoutingProfile.AIR_GAP
+    }
 
     private fun isHttpUrl(url: String): Boolean = url.startsWith("http://") || url.startsWith("https://")
 

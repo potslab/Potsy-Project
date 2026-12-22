@@ -174,30 +174,3 @@ class ProdStickerRepository(
     }
 }
 
-/**
- * Prod-оркестратор агента: реальный ReAct/LLM-цикл — в E3. До этого честно отдаёт
- * [AgentEvent.Error] и не роняет приложение.
- */
-class ProdAgentOrchestrator(
-    private val aiHub: AiHubRepository,
-) : AgentOrchestrator {
-
-    override fun send(text: String, chips: List<ContextChip>): Flow<AgentEvent> =
-        flow {
-            emit(AgentEvent.Error("ui_turn", "Оркестратор агента будет подключён в E3"))
-        }
-
-    override fun confirmTool(callId: String): Flow<AgentEvent> =
-        flow {
-            emit(AgentEvent.Error("turn_confirm_$callId", "Оркестратор агента будет подключён в E3"))
-        }
-
-    override fun cancelTurn(turnId: String) = Unit
-
-    override fun askAbout(recordingId: String): Flow<AgentEvent> =
-        flow {
-            emit(AgentEvent.Error("turn_ask_$recordingId", "Оркестратор агента будет подключён в E3"))
-        }
-
-    override fun activeProfile(): RoutingProfile = aiHub.routingProfile.value
-}

@@ -48,8 +48,9 @@ interface LlmProvider {
 `LlmStreamEvent.ToolCallRequest(id, name, argumentsJson)`, `LlmStreamEvent.Done(fullText,
 source: AgentSource, usageTokens)`, `LlmStreamEvent.Error(message)`.
 `AgentSource`: `LOCAL` (LiteRT-LM/локальный эндпоинт), `CLOUD` (удалённый провайдер).
-`ChatMessage(id, role, text, timestamp, source, turnId, isStreaming)`, `ChatRole`: `USER`,
-`ASSISTANT`, `SYSTEM`, `TOOL`. `ToolDefinition(name, description, category: ToolCategory,
+`ChatMessage(id, role, text, timestamp, source, turnId, isStreaming, toolCallId: String? = null,
+toolCalls: List<ChatToolCall> = emptyList())`, `ChatToolCall(id, name, argumentsJson)`, `ChatRole`:
+`USER`, `ASSISTANT`, `SYSTEM`, `TOOL`. `ToolDefinition(name, description, category: ToolCategory,
 permission: PermissionLevel, parametersJsonSchema)` (JSON Schema строкой).
 `LlmProviderConfig`: `providerId`, `providerName`, `baseUrl`, `apiKey`, `model`,
 `systemPrompt`, `temperature` (0.4), `maxTokens` (1024), `headers`, `timeoutSec` (60),
@@ -195,9 +196,10 @@ config.temperature, "max_tokens": config.maxTokens, "tools": [...]}` (tools — 
   `ChatRole.TOOL` → сообщение `{"role":"tool","tool_call_id":..., "content": resultJson}`;
   для `tool_calls` ассистента перед ним — `{"role":"assistant","content":null,"tool_calls":[
   {"id":..., "type":"function","function":{"name":...,"arguments": "<json string>"}}]}`.
-  Примечание E1: в модели `ChatMessage` нет полей `tool_call_id`/`toolCalls`, поэтому для
-  `ChatRole.TOOL` используется `tool_call_id = turnId ?: id`; история tool_calls ассистента
-  в запрос не добавляется (потребует расширения модели в E3).
+  С E3 модель `ChatMessage` несёт `toolCallId`/`toolCalls` (`ChatToolCall(id, name,
+  argumentsJson)`): для `ChatRole.TOOL` отправляется `tool_call_id = toolCallId ?: turnId ?: id`;
+  `toolCalls` ассистента перед ним сериализуются в `tool_calls` (id, type=function, function.name,
+  function.arguments). Старые записи без этих полей работают через дефолты.
 - `tools`: `[{"type":"function","function":{"name":def.name,"description":def.description,
   "parameters": parseJson(def.parametersJsonSchema)}}]`.
 - Поток SSE: строки `data: {...}` до `data: [DONE]`. В `choices[0].delta`:

@@ -54,9 +54,9 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 | `:core:database` | Room **v2**: 17 `@Entity` (вкл. `scheduled_calls`), 15 DAO (вкл. `scheduledCallDao`), `Converters`, `Fts5Callback`, `FtsIndex`, `PotsyMigrations.MIGRATION_1_2`, схемы `schemas/.../{1,2}.json`, 10 unit + 5 instrumented тестов | готово (дефект миграции `pinned` — см. доклад) |
 | `:core:mock` | `MockContractsModule` (@Binds всех 20 контрактов) + `MockLlmProvider`, `MockEmbeddingProvider`, `MockSttProvider`, `MockTtsProvider`, `MockModelCatalogRepository`, `MockAgentOrchestrator`, `MockMcpClient`, `MockDeviceTools`, `MockVaultRepository`, `MockRagEngine`, `MockAudioPipelineService`, `MockCompanionBleClient`, `MockTelephonyGateway`, `MockFeatureRepositories`/`MockHubRepositories` (7 mock-репозиториев UI), фикстуры (`AiFixtures`, `RecordingStickerFixtures`, `VaultFixtures`, `SystemFixtures`) | готово |
 | `:core:engine-openai` | 11 файлов main: `OpenAiCompatibleClient`, `OpenAiLlmProvider`, `OpenAiEmbeddingProvider`, `OpenAiSttProvider`, `OpenAiTtsProvider`, `NetworkGate` (+`RoomNetworkLogSink` с ротацией `network_log` до `MAX_LOG_ENTRIES = 1000`, `StoreNetworkPolicy`, `BlockedByAirGapException`), `AudioCodecs`, `AudioSources`, `InMemoryAiProviderConfigStore`, `JsonSupport`, `di/EngineOpenAiModule`; 8 файлов в `src/test` (62 `@Test`) | реализовано (E1), подключено к контрактам через `:core:prod-support` (E2) |
-| `:core:prod-support` | 10 файлов main: `ProdSettingsRepository` (DataStore `potsy_prod_settings` + `SafeStorage` для ключей), `ProdAiStore` (`AiProviderConfigStore`), `ProdProviders` (`ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider`/`ProdModelCatalogRepository` — обёртки над OpenAi-движком с явной ошибкой «Провайдер не настроен»), `ProdAiHubRepository`, `ProdAgentRepository` (Room `chat_messages`/`tool_calls`), `ProdAgentOrchestrator` (честный `AgentEvent.Error`, ReAct — E3), `ProdFeatureRepositories` (`ProdPulseRepository`, `ProdStickerRepository`), `ProdVaultRepository`/`ProdRagEngine`/`ProdAudioPipelineService`/`ProdMcpClient`/`ProdDeviceTools`/`ProdCompanionBleClient`/`ProdCompanionRepository` (безопасные in-memory/ошибки, без `NotImplementedError`), `ProdSeed`, `ProdStore`, `ProdMisc`; 5 файлов `src/test` (18 `@Test`) | реализовано (E2, `51ca321`): реальны настройки/AI Hub/провайдеры/история агента; Vault/RAG/аудио/MCP/инструменты/оркестратор — безопасные заглушки до E3–E5 |
+| `:core:prod-support` | 15 файлов main: `ProdSettingsRepository` (DataStore `potsy_prod_settings` + `SafeStorage` для ключей), `ProdAiStore` (`AiProviderConfigStore`), `ProdProviders` (`ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider`/`ProdModelCatalogRepository`), `RoutingLlmProvider` (профили/Air-Gap/`AgentSource` по endpoint), `DefaultAgentOrchestrator` (ReAct+tool calling, подтверждения, трейсы, артефакты, стикер-предложения, звонок-предпросмотр), `DefaultDeviceTools` + `ProdToolDefinitions` + `PermissionResolver` (20 определений, 11 рабочих веток), `ProdAiHubRepository`, `ProdAgentRepository` (Room `chat_messages`/`tool_calls`, `__meta_turn__:`/`__meta_artifact__:`), `ProdFeatureRepositories` (`ProdPulseRepository`, `ProdStickerRepository`), `ProdVaultRepository`/`ProdRagEngine`/`ProdAudioPipelineService`/`ProdMcpClient`/`ProdCompanionBleClient`/`ProdCompanionRepository` (заглушки без `NotImplementedError`), `ProdSeed`, `ProdStore`, `ProdMisc`; 10 файлов `src/test` (63 `@Test`) | реализовано (E2 `51ca321` + E3): реальны настройки/AI Hub/провайдеры/история агента, маршрутизация LLM, оркестратор и DeviceTools; Vault/RAG/аудио/MCP/BLE — безопасные заглушки до E4–E5 |
 | `:core:designsystem` | тема (`PotsyColors`, `PotsyTypography`, `PotsyDimens`, `PotsyShapes`, `PotsyTheme`), аватар (`PotsyParticleAvatar` + `ParticleBudget`/`AvatarShapes`/`Shader`/`ParticleEngine`), компоненты (`GlassCard`, `NeonReactiveBorder`, `NeonTabRow`, `SpatialDeck`, `MorphingCommandDock`, `HudStatusBar`, `SignalRing`, `AudioWaveform`, `MarkdownLite`, `PotsyBackground`, `PotsyGlyphs`, `PotsyControls`, `PotsyHaptics`) | готово |
-| `:app` | `PotsyApplication` (`@HiltAndroidApp`), `MainActivity` (edge-to-edge, `SpatialShell`), `SpatialShell` (5 пространств + overlay), `DemoShowcase`, `AppCoreModule`; flavor `demo` — `DemoBindingsModule` + `MockContractsModule` (через `demoImplementation`); flavor `prod` — `ProdBindingsModule` (25 `@Provides` + 1 `@Provides @Named("appMode")` в `ProdModeModule`, итого 26, на живые реализации из `:core:prod-support` + `OpenAi*Provider` из `:core:engine-openai`; `ProdStubs.kt` удалён в `51ca321`) + `ProdTelephonyModule` (`PotsyDatabase.build`, `AndroidTelephonyGateway`, `ProductionTelephonyRepository`); манифест `:app`: `INTERNET`, `usesCleartextTraffic="true"` (для локальных OpenAI-compatible серверов; внешний `http://` отклоняется в `ProdAiStore`) | готово (E2; MCP/инструменты/оркестратор — безопасные заглушки) |
+| `:app` | `PotsyApplication` (`@HiltAndroidApp`), `MainActivity` (edge-to-edge, `SpatialShell`), `SpatialShell` (5 пространств + overlay), `DemoShowcase`, `AppCoreModule`; flavor `demo` — `DemoBindingsModule` + `MockContractsModule` (через `demoImplementation`); flavor `prod` — `ProdBindingsModule` (25 `@Provides` + 1 `@Provides @Named("appMode")` в `ProdModeModule`, итого 26, на живые реализации из `:core:prod-support` + `OpenAi*Provider`/`RoutingLlmProvider` из `:core:engine-openai`/prod-support; `ProdStubs.kt` удалён в `51ca321`) + `ProdTelephonyModule` (`PotsyDatabase.build`, `AndroidTelephonyGateway`, `ProductionTelephonyRepository`); манифест `:app`: `INTERNET`, `usesCleartextTraffic="true"` (для локальных OpenAI-compatible серверов; внешний `http://` отклоняется в `ProdAiStore`) | готово (E2 + E3: оркестратор/инструменты/маршрутизация; MCP/BLE/аудио — заглушки до E4–E5) |
 | `:feature:pulse`, `core-agent`, `stickers`, `vault`, `ai-hub`, `companion`, `telephony`, `settings` | 8 модулей с экранами и ViewModel на контрактах (`TelephonyScreen`, `CallLogScreen`, `SecretaryScheduleScreen`, `OutgoingCallPreviewScreen`, `ActiveAiCallScreen`, `VaultScreen`, `VaultGraphScreen`, …); `:feature:telephony` включает `PotsyCallScreeningService`, `PotsyCallForegroundService`, `ScheduledCallWorker`, `SecretaryController`, `SimCallStateMachine`, `AudioRouteController`, `ScreeningRuleEngine`, `ScreeningPolicyStore`, `TelephonyActionReceiver`, `ActiveCallNotificationBuilder`, `TelephonyNotificationManager`, `CallLogDeduper` | готово (K1/K2/K3/K4) |
 
 Проверенные гейты на `74b509a` (независимое ревью Linus, задача `t_ee0e0b0f`; дата среза
@@ -96,17 +96,20 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 2. **`apiKey` — `String`** в `OpenAiProvider`/`LlmProviderConfig`; в `model_configs`,
    `mcp_servers` и `network_log` секретов быть не должно: ключи живут только в `SafeStorage`
    (шифрованный DataStore поверх Android Keystore).
-3. **`prod`-flavor** после E2 (`51ca321`) связывает контракты с живыми реализациями:
-   `:core:engine-openai` (E1) даёт `OpenAi*Provider`/`NetworkGate`, `:core:prod-support` (E2)
-   — `ProdSettingsRepository`, `ProdAiStore` (`AiProviderConfigStore`), обёртки
-   `ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` (явная
-   ошибка «Провайдер не настроен» при пустом `baseUrl`), `ProdAiHubRepository`,
-   `ProdAgentRepository` (Room `chat_messages`/`tool_calls`), `ProdPulseRepository`,
-   `ProdStickerRepository` и безопасные заглушки без `NotImplementedError`
-   (`ProdVaultRepository`, `ProdRagEngine`, `ProdAudioPipelineService`, `ProdAgentOrchestrator`,
-   `ProdMcpClient`, `ProdDeviceTools`, `ProdCompanionBleClient`, `ProdCompanionRepository` —
-   реальные Vault/RAG/аудио/оркестратор/MCP/инструменты/BLE-стек впереди, E3–E5); телефония
-   Режима B — `ProdTelephonyModule` (`AndroidTelephonyGateway`/`ProductionTelephonyRepository`).
+3. **`prod`-flavor** после E2 (`51ca321`) и E3 связывает контракты с живыми реализациями:
+   `:core:engine-openai` (E1) даёт `OpenAi*Provider`/`NetworkGate`, `:core:prod-support`
+   (E2) — `ProdSettingsRepository`, `ProdAiStore` (`AiProviderConfigStore`), обёртки
+   `ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` (явная ошибка «Провайдер не
+   настроен» при пустом `baseUrl`), `ProdAiHubRepository`, `ProdAgentRepository` (Room
+   `chat_messages`/`tool_calls`), `ProdPulseRepository`, `ProdStickerRepository`; E3 —
+   `RoutingLlmProvider` (`AIR_GAP`/`LOCAL_CLOUD`/`CLOUD_LOCAL`/`HYBRID`, `AgentSource` по
+   endpoint), `DefaultAgentOrchestrator` (ReAct, tool calling, ASK-подтверждения, трейсы,
+   артефакты, стикер-предложения, звонок-предпросмотр) и `DefaultDeviceTools` +
+   `ProdToolDefinitions` + `PermissionResolver`. Безопасные заглушки без `NotImplementedError`
+   остались для `ProdVaultRepository`, `ProdRagEngine`, `ProdAudioPipelineService`,
+   `ProdMcpClient`, `ProdCompanionBleClient`, `ProdCompanionRepository` (реальные
+   Vault/RAG/аудио/MCP/BLE-стек впереди, E4–E5); телефония Режима B — `ProdTelephonyModule`
+   (`AndroidTelephonyGateway`/`ProductionTelephonyRepository`).
    `ProdStubs.kt` удалён. В `prod`-манифесте добавлены `INTERNET` и `usesCleartextTraffic`
    (только для локальных OpenAI-compatible серверов; внешний `http://` отклоняется в `ProdAiStore`).
 4. **`DemoBindingsModule` не подключает `MockContractsModule` вручную** — модуль `:core:mock`
@@ -243,26 +246,27 @@ ctest --test-dir build/host --output-on-failure   # ctest 7/7 (проверен�
 
 ## 5. Что должен сделать второй (backend) агент
 
-Статус на `51ca321` (E2): настройки/AI Hub/провайдеры/история агента в `prod` реальные
-(`:core:prod-support` + `:core:engine-openai`), телефония Режима B — реальная
-(`AndroidTelephonyGateway`/`ProductionTelephonyRepository`). Vault/RAG/аудио/оркестратор/MCP/
-инструменты/компаньон в `prod` — безопасные заглушки (без `NotImplementedError`), т.е. это
-следующие задачи (E3–E5). Остальное — по таблице.
+Статус на E3 (после `51ca321`): настройки/AI Hub/провайдеры/история агента, маршрутизация LLM,
+оркестратор (ReAct/tool calling/подтверждения/трейсы) и встроенные `DeviceTools` в `prod`
+реальные (`:core:prod-support` + `:core:engine-openai`), телефония Режима B — реальная
+(`AndroidTelephonyGateway`/`ProductionTelephonyRepository`). Vault/RAG/аудио/MCP/компаньон в
+`prod` — безопасные заглушки (без `NotImplementedError`), т.е. это следующие задачи (E4–E5).
+Остальное — по таблице.
 
 Задача второго агента — заменить заглушки `Prod*` рабочими реализациями контрактов
 `:core:contracts` (и, где нужно, добавить production-репозитории UI), **не меняя контракты и
 не импортируя SDK в `feature/*`/`:app`** (AGENTS.md §1). UI-модули и компоненты дизайн-системы
 написаны первым агентом (K2/K3/K4).
 
-| Контракт (`:core:contracts`) | Prod-реализация на `51ca321` | Что осталось реализовать | Спека |
+| Контракт (`:core:contracts`) | Prod-реализация (E2/E3) | Что осталось реализовать | Спека |
 |---|---|---|---|
-| `LlmProvider` | `ProdLlmProvider` (обёртка над `OpenAiLlmProvider`, конфиг из `ProdAiStore`) | LiteRT-LM (`.litertlm`, NPU→GPU→CPU) и маршрутизация профилей; облачный OpenAI-путь готов (E1/E2) | [04](04_AI_PROVIDERS_AND_MODELS.md) |
+| `LlmProvider` | `ProdLlmProvider` + `RoutingLlmProvider` (профили/Air-Gap/`AgentSource` по endpoint; конфиг из `ProdAiStore`) | LiteRT-LM (`.litertlm`, NPU→GPU→CPU) и полноценный локальный движок; OpenAI-compatible путь готов (E1/E2/E3) | [04](04_AI_PROVIDERS_AND_MODELS.md) |
 | `EmbeddingProvider` | `ProdEmbeddingProvider` (обёртка `OpenAiEmbeddingProvider`) | локальные эмбеддинги (ONNX) | [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
 | `SttProvider` | `ProdSttProvider` (обёртка `OpenAiSttProvider`) | GigaAM-v4 через `sherpa-onnx` (CTC/RNN-T int8, VAD, диаризация, «Мой голос») | [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
 | `TtsProvider` | `ProdTtsProvider` (обёртка `OpenAiTtsProvider`) | Piper через `sherpa-onnx` (голоса, preview, мультиспикер) | [04](04_AI_PROVIDERS_AND_MODELS.md) |
 | `ModelCatalogRepository` | `ProdModelCatalogRepository` (OpenAI `/v1/models` через `LlmProvider`; остальные каталоги — seed) | каталоги HF `litert-community`, GigaAM, Piper; загрузка с Range+SHA-256, прогресс/пауза/удаление, SAF-импорт | [04](04_AI_PROVIDERS_AND_MODELS.md) |
-| `AgentOrchestrator` | `ProdAgentOrchestrator` (честный `AgentEvent.Error`, ReAct — E3) | ReAct/Function Calling цикл, права, подтверждения, артефакты, звонок-предпросмотр, стикер-предложения | [06](06_AGENT_TOOLS_AND_MCP.md) |
-| `DeviceTools` | `ProdDeviceTools` (определения из seed, выполнение — E3) | 11 встроенных инструментов (Vault/Transcripts/Calendar/Contacts/Tasks/Telephony/Web/Companion/Artifacts) + матрица `PermissionLevel` | [06](06_AGENT_TOOLS_AND_MCP.md) |
+| `AgentOrchestrator` | `DefaultAgentOrchestrator` (E3: ReAct, tool calling, ASK-подтверждения, трейсы, артефакты, звонок-предпросмотр, стикер-предложения, история в Room) | — (прототип готов) | [06](06_AGENT_TOOLS_AND_MCP.md) |
+| `DeviceTools` | `DefaultDeviceTools` + `ProdToolDefinitions` + `PermissionResolver` (20 определений; рабочие vault/tasks/phone/contacts/calendar/companion/artifact/now, `web_search` — Air-Gap/не подключён) | RAG-поиск по транскриптам/заметкам (после E4), `web_search`-провайдер, остальные `ok=false` «не подключён в прототипе» | [06](06_AGENT_TOOLS_AND_MCP.md) |
 | `McpClient` | `ProdMcpClient` (явные ошибки, реальный клиент — вне E2) | Streamable HTTP / SSE клиент, `tools/list`, `tools/call`; опц. локальный MCP-сервер на 127.0.0.1:8765 | [06](06_AGENT_TOOLS_AND_MCP.md) |
 | `VaultRepository` | `ProdVaultRepository` (демо-заметки в памяти, SAF — вне E2) | SAF-дерево, чтение/запись MD + frontmatter, `[[wikilinks]]`, граф, синхронизация/конфликты | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
 | `RagEngine` | `ProdRagEngine` (пустой индекс/поиск без падений) | индексация Vault в FTS5 + `embeddings`, гибридный поиск BM25+vector+RRF | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md), [03](03_DATABASE_AND_MIGRATIONS.md) |
@@ -323,7 +327,10 @@ ctest --test-dir build/host --output-on-failure   # ctest 7/7 (проверен�
       `VaultIndexWorker`.
 - [ ] `AudioPipelineService` как `ForegroundService` (`microphone`), Opus ring buffer, склейка
       сессий, автосохранение транскрипта в Vault (`Transcripts/`), авто-саммари.
-- [ ] `AgentOrchestrator` (ReAct) + `DeviceTools` (11 инструментов) + матрица прав + подтверждения.
+- [x] `AgentOrchestrator` (ReAct) + `DeviceTools` (20 определений; рабочие vault/tasks/phone/
+      contacts/calendar/companion/artifact/now) + `PermissionResolver` + подтверждения — E3
+      (`DefaultAgentOrchestrator`, `DefaultDeviceTools`, `ProdToolDefinitions`); RAG-поиск по
+      транскриптам и `web_search`-провайдер — после E4; MCP — отдельная задача.
 - [ ] `CompanionBleClient`: GATT server Potsy Link v1, спаривание SC passkey, UI_STATE/CHAT/
       PTT/аудио; проверка на реальной плате — только с разрешения владельца.
 - [ ] Гейты: `assembleDemoDebug`, `assembleProdDebug`, `testDemoDebugUnitTest`,

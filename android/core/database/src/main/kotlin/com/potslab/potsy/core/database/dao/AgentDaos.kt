@@ -22,6 +22,9 @@ interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages WHERE turnId = :turnId ORDER BY timestamp ASC")
     suspend fun getForTurn(turnId: String): List<ChatMessageEntity>
 
+    @Query("SELECT * FROM chat_messages WHERE role = 'USER' ORDER BY timestamp DESC LIMIT 1")
+    suspend fun latestUserMessage(): ChatMessageEntity?
+
     @Query("DELETE FROM chat_messages")
     suspend fun clear()
 

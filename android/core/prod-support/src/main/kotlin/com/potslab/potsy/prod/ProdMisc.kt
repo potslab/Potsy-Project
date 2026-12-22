@@ -7,7 +7,6 @@ import com.potslab.potsy.core.common.DispatcherProvider
 import com.potslab.potsy.core.contracts.AudioPipelineService
 import com.potslab.potsy.core.contracts.CompanionBleClient
 import com.potslab.potsy.core.contracts.CompanionRepository
-import com.potslab.potsy.core.contracts.DeviceTools
 import com.potslab.potsy.core.contracts.McpClient
 import com.potslab.potsy.core.contracts.RagEngine
 import com.potslab.potsy.core.model.AudioLevel
@@ -30,8 +29,6 @@ import com.potslab.potsy.core.model.PotsyGatt
 import com.potslab.potsy.core.model.RagHit
 import com.potslab.potsy.core.model.RecordingSource
 import com.potslab.potsy.core.model.Sticker
-import com.potslab.potsy.core.model.ToolDefinition
-import com.potslab.potsy.core.model.ToolExecutionResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,19 +86,6 @@ class ProdMcpClient : McpClient {
 
     override suspend fun callTool(server: McpServerConfig, tool: String, args: Map<String, String>): AppResult<String> =
         AppResult.Error("MCP-клиент не подключён в прототипе")
-}
-
-/** Prod-инструменты устройства: определения из seed, выполнение недоступно до E3. */
-class ProdDeviceTools : DeviceTools {
-
-    override fun definitions(): List<ToolDefinition> = ProdSeed.toolDefinitions
-
-    override suspend fun execute(name: String, args: Map<String, String>): ToolExecutionResult =
-        ToolExecutionResult(
-            ok = false,
-            outputJson = """{"error":"tool_unavailable","name":"${name.replace("\"", "")}"}""",
-            summary = "Инструмент «$name» недоступен в прототипе",
-        )
 }
 
 /**

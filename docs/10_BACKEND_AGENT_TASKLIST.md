@@ -66,7 +66,7 @@ kanban-карточек; порядок внутри этапа = приорит
 | MVP-3 | план | `sherpa-onnx` нет |
 | MVP-4 | план | SAF/RAG prod нет (`ProdVaultRepository` — демо-в-памяти, `ProdRagEngine` — пустой) |
 | MVP-5 | план | `ProdAudioPipelineService` — безопасная заглушка (сообщает, что пайплайн не подключён) |
-| MVP-6 | план | `ProdAgentOrchestrator` (честный `AgentEvent.Error`), `ProdDeviceTools` (seed-определения), `ProdMcpClient` — безопасные заглушки |
+| MVP-6 | частично (E3) | `RoutingLlmProvider` + `DefaultAgentOrchestrator` (ReAct/tool calling, подтверждения, трейсы, артефакты, звонок-предпросмотр) + `DefaultDeviceTools`/`ProdToolDefinitions`/`PermissionResolver` готовы; генерация стикеров/саммари промптами §8, `STICKER_ALERT` и `ProdMcpClient` (MCP) — позже |
 | MVP-7 | план | `ProdCompanionBleClient` — безопасная in-memory модель с демо-устройством; прошивка Potsy Link v1 готова (`4a9112d`) |
 | MVP-8 | частично | `:feature:telephony` + `AndroidTelephonyGateway`/`ProductionTelephonyRepository` (Режим B: CallScreening, CallLog/Contacts, WorkManager-расписание, секретарь, маршруты аудио, уведомления, `ScheduledCallWorker`; миграция 1→2 с `scheduled_calls`); Режим A/`SipCallEngine`, `CallSummaryWorker`, `ScheduledCallReceiver`, `blocked_air_gap` — нет |
 | v1-1 | частично | живые: `ProdSettingsRepository`, `ProdAiHubRepository`, `ProdAgentRepository`, `ProductionTelephonyRepository`, обёртки `ProdPulseRepository`/`ProdStickerRepository` (демо-в-памяти), `ProdCompanionRepository` (над безопасным BLE-клиентом); персистентность Pulse/Sticker — после E4 |

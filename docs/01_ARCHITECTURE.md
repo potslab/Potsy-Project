@@ -206,9 +206,11 @@ SafeStorage). Hilt-модули:
   реализации из `:core:prod-support` (`ProdSettingsRepository`, `ProdAiStore`,
   `ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` — обёртки над
   `OpenAi*Provider`, `ProdAiHubRepository`, `ProdAgentRepository`, `ProdPulseRepository`,
-  `ProdStickerRepository`, `ProdAgentOrchestrator`, `ProdVaultRepository`, `ProdRagEngine`,
-  `ProdAudioPipelineService`, `ProdMcpClient`, `ProdDeviceTools`, `ProdCompanionBleClient`,
-  `ProdCompanionRepository`; часть — безопасные заглушки до E3–E5, `ProdStubs.kt` удалён);
+  `ProdStickerRepository`, `DefaultAgentOrchestrator`, `DefaultDeviceTools`,
+  `ProdToolDefinitions`, `PermissionResolver`, `RoutingLlmProvider`, `ProdVaultRepository`,
+  `ProdRagEngine`, `ProdAudioPipelineService`, `ProdMcpClient`, `ProdCompanionBleClient`,
+  `ProdCompanionRepository`; Vault/RAG/аудио/MCP/BLE — безопасные заглушки до E4–E5,
+  оркестратор/инструменты/маршрутизация — E3, `ProdStubs.kt` удалён);
   `ProdTelephonyModule` — `PotsyDatabase.build`, `AndroidTelephonyGateway`,
   `ProductionTelephonyRepository` (Режим B).
 Flavor `mode { dimension = "mode"; create("demo"); create("prod") }`, `demo` получает
@@ -346,10 +348,10 @@ sequenceDiagram
   `MockContractsModule` приходит на classpath через `demoImplementation(project(":core:mock"))`.
 - `app/src/prod/java/.../ProdBindingsModule.kt` биндит production-реализации. С E2 (`51ca321`)
   это `@Provides` на классы из `:core:prod-support` и `:core:engine-openai` (`OpenAi*Provider`
-  + обёртки `Prod*Provider`); часть контрактов (Vault/RAG/аудио/оркестратор/MCP/инструменты/
-  компаньон) пока закрыта безопасными заглушками `Prod*` в `:core:prod-support` без
-  `NotImplementedError` (`ProdStubs.kt` удалён). `ProdTelephonyModule` даёт
-  `AndroidTelephonyGateway`/`ProductionTelephonyRepository`.
+  + `RoutingLlmProvider`); с E3 реальные оркестратор/инструменты (`DefaultAgentOrchestrator`,
+  `DefaultDeviceTools`), а Vault/RAG/аудио/MCP/BLE-стек ещё закрыты безопасными заглушками
+  `Prod*` в `:core:prod-support` без `NotImplementedError` (`ProdStubs.kt` удалён).
+  `ProdTelephonyModule` даёт `AndroidTelephonyGateway`/`ProductionTelephonyRepository`.
 - Чтобы переключить flavor на реальные движки: реализовать контракт в отдельном модуле
   (например `:core:engine-litert`, `:core:engine-sherpa`, `:core:telephony-sip`), добавить
   зависимость в `app/build.gradle.kts` (только `prodImplementation`) и заменить binding в

@@ -22,6 +22,7 @@ import com.potslab.potsy.core.contracts.RagEngine
 import com.potslab.potsy.core.contracts.SettingsRepository
 import com.potslab.potsy.core.contracts.StickerRepository
 import com.potslab.potsy.core.contracts.SttProvider
+import com.potslab.potsy.core.contracts.TelephonyGateway
 import com.potslab.potsy.core.contracts.TtsProvider
 import com.potslab.potsy.core.contracts.VaultRepository
 import com.potslab.potsy.core.database.PotsyDatabase
@@ -33,16 +34,16 @@ import com.potslab.potsy.core.engine.openai.OpenAiLlmProvider
 import com.potslab.potsy.core.engine.openai.OpenAiSttProvider
 import com.potslab.potsy.core.engine.openai.OpenAiTtsProvider
 import com.potslab.potsy.core.security.SafeStorage
-import com.potslab.potsy.prod.ProdAgentOrchestrator
+import com.potslab.potsy.prod.DefaultAgentOrchestrator
+import com.potslab.potsy.prod.DefaultDeviceTools
+import com.potslab.potsy.prod.PermissionResolver
 import com.potslab.potsy.prod.ProdAgentRepository
 import com.potslab.potsy.prod.ProdAiHubRepository
 import com.potslab.potsy.prod.ProdAiStore
 import com.potslab.potsy.prod.ProdAudioPipelineService
 import com.potslab.potsy.prod.ProdCompanionBleClient
 import com.potslab.potsy.prod.ProdCompanionRepository
-import com.potslab.potsy.prod.ProdDeviceTools
 import com.potslab.potsy.prod.ProdEmbeddingProvider
-import com.potslab.potsy.prod.ProdLlmProvider
 import com.potslab.potsy.prod.ProdMcpClient
 import com.potslab.potsy.prod.ProdModelCatalogRepository
 import com.potslab.potsy.prod.ProdPulseRepository
@@ -52,6 +53,7 @@ import com.potslab.potsy.prod.ProdStickerRepository
 import com.potslab.potsy.prod.ProdSttProvider
 import com.potslab.potsy.prod.ProdTtsProvider
 import com.potslab.potsy.prod.ProdVaultRepository
+import com.potslab.potsy.prod.RoutingLlmProvider
 import com.potslab.potsy.prod.createProdDataStore
 import dagger.Module
 import dagger.Provides
@@ -119,7 +121,8 @@ object ProdBindingsModule {
     fun provideLlmProvider(
         openAi: OpenAiLlmProvider,
         configStore: AiProviderConfigStore,
-    ): LlmProvider = ProdLlmProvider(openAi, configStore)
+        settings: SettingsRepository,
+    ): LlmProvider = RoutingLlmProvider(openAi, configStore, settings)
 
     @Provides
     @Singleton
@@ -166,7 +169,29 @@ object ProdBindingsModule {
 
     @Provides
     @Singleton
-    fun provideAgentOrchestrator(aiHub: AiHubRepository): AgentOrchestrator = ProdAgentOrchestrator(aiHub)
+    fun provideAgentOrchestrator(
+        llm: LlmProvider,
+        tools: DeviceTools,
+        settings: SettingsRepository,
+        agentRepository: AgentRepository,
+        telephony: TelephonyGateway,
+        pulseRepository: PulseRepository,
+        configStore: AiProviderConfigStore,
+        clock: ClockProvider,
+        dispatchers: DispatcherProvider,
+    ): AgentOrchestrator =
+        DefaultAgentOrchestrator(
+            llm = llm,
+            tools = tools,
+            permissions = PermissionResolver(),
+            settings = settings,
+            agentRepository = agentRepository,
+            telephony = telephony,
+            pulseRepository = pulseRepository,
+            configStore = configStore,
+            clock = clock,
+            dispatchers = dispatchers,
+        )
 
     @Provides
     @Singleton
@@ -211,7 +236,22 @@ object ProdBindingsModule {
 
     @Provides
     @Singleton
-    fun provideDeviceTools(): DeviceTools = ProdDeviceTools()
+    fun provideDeviceTools(
+        vault: VaultRepository,
+        stickers: StickerRepository,
+        telephony: TelephonyGateway,
+        companion: CompanionRepository,
+        settings: SettingsRepository,
+        clock: ClockProvider,
+    ): DeviceTools =
+        DefaultDeviceTools(
+            vault = vault,
+            stickers = stickers,
+            telephony = telephony,
+            companion = companion,
+            settings = settings,
+            clock = clock,
+        )
 }
 
 @Module

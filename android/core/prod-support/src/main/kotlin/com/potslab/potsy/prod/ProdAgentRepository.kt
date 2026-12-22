@@ -75,15 +75,26 @@ class ProdAgentRepository(
 
     override suspend fun appendUserMessage(text: String, turnId: String): ChatMessage {
         val now = clock.nowMillis()
+        // UI (CoreAgentViewModel) уже пишет user-сообщение перед вызовом оркестратора;
+        // не плодим дубль, если тот же текст пришёл от соседнего turnId в пределах окна.
+        val latest = chatDao.latestUserMessage()
+        val duplicate =
+            latest != null &&
+                latest.role == ChatRole.USER.name &&
+                latest.text == text &&
+                now - latest.timestamp in 0..USER_DEDUPE_WINDOW_MS
         val message =
-            ChatMessage(
-                id = "msg_${now}_${messageCounter.incrementAndGet()}",
-                role = ChatRole.USER,
-                text = text,
-                timestamp = now,
-                turnId = turnId,
-            )
-        chatDao.upsert(message.toEntity())
+            if (duplicate) {
+                latest.toModel()
+            } else {
+                ChatMessage(
+                    id = "msg_${now}_${messageCounter.incrementAndGet()}",
+                    role = ChatRole.USER,
+                    text = text,
+                    timestamp = now,
+                    turnId = turnId,
+                ).also { chatDao.upsert(it.toEntity()) }
+            }
         val turn =
             AgentTurn(
                 id = turnId,
@@ -101,6 +112,51 @@ class ProdAgentRepository(
             )
         )
         return message
+    }
+
+    override suspend fun appendMessage(message: ChatMessage) {
+        if (message.id.startsWith(META_PREFIX)) return
+        chatDao.upsert(message.toEntity())
+    }
+
+    override suspend fun upsertTurn(turn: AgentTurn) {
+        chatDao.upsert(
+            ChatMessageEntity(
+                id = TURN_PREFIX + turn.id,
+                role = ChatRole.SYSTEM.name,
+                text = ProdJson.encodeToString(AgentTurn.serializer(), turn),
+                timestamp = turn.startedAt,
+                turnId = turn.id,
+            )
+        )
+    }
+
+    override suspend fun upsertTrace(trace: ToolTrace) {
+        toolCallDao.upsert(
+            ToolCallEntity(
+                id = trace.id,
+                turnId = trace.turnId,
+                name = trace.name,
+                argumentsJson = trace.argumentsJson,
+                status = trace.status.name,
+                resultJson = trace.resultPreview,
+                startedAt = trace.startedAt,
+                durationMs = trace.durationMs,
+                requiresConfirmation = trace.status == ToolCallStatus.AWAITING_CONFIRMATION,
+            )
+        )
+    }
+
+    override suspend fun upsertArtifact(card: ArtifactCard) {
+        chatDao.upsert(
+            ChatMessageEntity(
+                id = ARTIFACT_PREFIX + card.id,
+                role = ChatRole.SYSTEM.name,
+                text = ProdJson.encodeToString(ArtifactCard.serializer(), card),
+                timestamp = card.createdAt,
+                turnId = null,
+            )
+        )
     }
 
     override suspend fun clearHistory() {
@@ -155,5 +211,6 @@ class ProdAgentRepository(
         const val META_PREFIX = "__meta_"
         const val TURN_PREFIX = "${META_PREFIX}turn__:"
         const val ARTIFACT_PREFIX = "${META_PREFIX}artifact__:"
+        const val USER_DEDUPE_WINDOW_MS = 10_000L
     }
 }

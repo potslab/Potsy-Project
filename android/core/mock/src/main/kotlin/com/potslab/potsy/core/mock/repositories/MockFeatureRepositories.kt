@@ -233,6 +233,22 @@ class MockAgentRepository @Inject constructor(
         return message
     }
 
+    override suspend fun appendMessage(message: ChatMessage) {
+        _messages.update { list -> list.filterNot { it.id == message.id } + message }
+    }
+
+    override suspend fun upsertTurn(turn: AgentTurn) {
+        _turns.update { list -> list.filterNot { it.id == turn.id } + turn }
+    }
+
+    override suspend fun upsertTrace(trace: ToolTrace) {
+        _traces.update { list -> list.filterNot { it.id == trace.id } + trace }
+    }
+
+    override suspend fun upsertArtifact(card: ArtifactCard) {
+        _artifacts.update { list -> list.filterNot { it.id == card.id } + card }
+    }
+
     override suspend fun clearHistory() {
         _messages.value = emptyList()
         _traces.value = emptyList()

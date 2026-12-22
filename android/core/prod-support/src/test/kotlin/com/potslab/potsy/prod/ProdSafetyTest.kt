@@ -46,7 +46,15 @@ class ProdSafetyTest {
         assertThat(mcp.connect(ProdSeed.mcpServers.first())).isInstanceOf(AppResult.Error::class.java)
         assertThat(mcp.callTool(ProdSeed.mcpServers.first(), "read_file")).isInstanceOf(AppResult.Error::class.java)
 
-        val tools = ProdDeviceTools()
+        val tools =
+            DefaultDeviceTools(
+                vault = ProdVaultRepository(clock),
+                stickers = ProdStickerRepository(clock),
+                telephony = FakeTelephonyGateway(),
+                companion = ProdCompanionRepository(ProdCompanionBleClient(clock), clock),
+                settings = FakeSettingsRepository(),
+                clock = clock,
+            )
         assertThat(tools.definitions()).isNotEmpty()
         assertThat(tools.execute("vault_search", emptyMap()).ok).isFalse()
 
@@ -89,51 +97,23 @@ class ProdSafetyTest {
 
     @Test
     fun `prod orchestrator returns explicit errors instead of throwing`() = runBlocking {
+        val llm = FakeLlmProvider().also { it.enqueue(com.potslab.potsy.core.model.LlmStreamEvent.Error("Провайдер не настроен")) }
         val orchestrator =
-            ProdAgentOrchestrator(
-                object : AiHubRepository {
-                    override val routingProfile = kotlinx.coroutines.flow.MutableStateFlow(RoutingProfile.HYBRID)
-                    override val providers = kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.potslab.potsy.core.model.OpenAiProvider>())
-                    override val liteRtCatalog = kotlinx.coroutines.flow.MutableStateFlow(emptyList<LiteRtModelInfo>())
-                    override val gigaAmCatalog = kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.potslab.potsy.core.model.GigaAmVariant>())
-                    override val piperCatalog = kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.potslab.potsy.core.model.PiperVoice>())
-                    override val downloads = kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, com.potslab.potsy.core.model.ModelDownloadState>())
-                    override val installed = kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.potslab.potsy.core.model.InstalledModel>())
-                    override val benchmark = kotlinx.coroutines.flow.MutableStateFlow<com.potslab.potsy.core.model.BenchmarkResult?>(null)
-                    override val sttSettings = kotlinx.coroutines.flow.MutableStateFlow(com.potslab.potsy.core.model.SttSettings())
-                    override val ttsSettings = kotlinx.coroutines.flow.MutableStateFlow(com.potslab.potsy.core.model.TtsSettings())
-                    override val vadSettings = kotlinx.coroutines.flow.MutableStateFlow(com.potslab.potsy.core.model.VadSettings())
-                    override val mainLlmConfig = kotlinx.coroutines.flow.MutableStateFlow(com.potslab.potsy.core.model.LlmProviderConfig())
-                    override val backgroundLlmConfig = kotlinx.coroutines.flow.MutableStateFlow(com.potslab.potsy.core.model.LlmProviderConfig())
-                    override val embeddingModel = kotlinx.coroutines.flow.MutableStateFlow("")
-                    override val catalogQuery = kotlinx.coroutines.flow.MutableStateFlow("")
-
-                    override suspend fun setRoutingProfile(profile: RoutingProfile) = Unit
-                    override suspend fun addProvider(provider: com.potslab.potsy.core.model.OpenAiProvider) = AppResult.Success(Unit)
-                    override suspend fun updateProvider(provider: com.potslab.potsy.core.model.OpenAiProvider) = AppResult.Success(Unit)
-                    override suspend fun removeProvider(id: String) = Unit
-                    override suspend fun testProvider(id: String) = com.potslab.potsy.core.model.ProviderTestResult(false, 0, "")
-                    override fun openAiModels(provider: com.potslab.potsy.core.model.OpenAiProvider) = kotlinx.coroutines.flow.flowOf(emptyList<String>())
-                    override suspend fun selectMainModel(providerId: String, model: String) = Unit
-                    override suspend fun selectBackgroundModel(providerId: String, model: String) = Unit
-                    override suspend fun startDownload(model: Any) = Unit
-                    override suspend fun pauseDownload(modelId: String) = Unit
-                    override suspend fun resumeDownload(model: Any) = Unit
-                    override suspend fun deleteModel(modelId: String) = Unit
-                    override suspend fun runBenchmark(modelId: String) = com.potslab.potsy.core.model.BenchmarkResult(modelId, 0, 0f, 0, "none")
-                    override suspend fun updateSttSettings(settings: com.potslab.potsy.core.model.SttSettings) = Unit
-                    override suspend fun updateTtsSettings(settings: com.potslab.potsy.core.model.TtsSettings) = Unit
-                    override suspend fun updateVadSettings(settings: com.potslab.potsy.core.model.VadSettings) = Unit
-                    override suspend fun searchLiteRt(query: String) = Unit
-                    override suspend fun filterPiper(lang: String?, quality: String?) = Unit
-                    override suspend fun importLocalModel(uri: String, layer: com.potslab.potsy.core.model.ModelLayer) =
-                        AppResult.Error("stub")
-                    override suspend fun previewVoice(voiceId: String) = Unit
-                }
+            DefaultAgentOrchestrator(
+                llm = llm,
+                tools = FakeDeviceTools(),
+                permissions = PermissionResolver(),
+                settings = FakeSettingsRepository(),
+                agentRepository = FakeAgentRepository(clock),
+                telephony = FakeTelephonyGateway(),
+                pulseRepository = ProdPulseRepository(clock, dispatchers),
+                configStore = FakeConfigStore(),
+                clock = clock,
+                dispatchers = dispatchers,
             )
         assertThat(orchestrator.activeProfile()).isEqualTo(RoutingProfile.HYBRID)
         val event = orchestrator.send("привет").first()
         assertThat(event).isInstanceOf(AgentEvent.Error::class.java)
-        assertThat((event as AgentEvent.Error).message).contains("E3")
+        assertThat((event as AgentEvent.Error).message).contains("Провайдер не настроен")
     }
 }

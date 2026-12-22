@@ -95,6 +95,18 @@ interface AgentRepository {
 
     suspend fun appendUserMessage(text: String, turnId: String): ChatMessage
 
+    /** Сохранить сообщение ассистента (например, финальный ответ хода). */
+    suspend fun appendMessage(message: ChatMessage) = Unit
+
+    /** Создать/обновить ход агента. */
+    suspend fun upsertTurn(turn: AgentTurn) = Unit
+
+    /** Создать/обновить трейс инструмента. */
+    suspend fun upsertTrace(trace: ToolTrace) = Unit
+
+    /** Создать/обновить артефакт хода. */
+    suspend fun upsertArtifact(card: ArtifactCard) = Unit
+
     suspend fun clearHistory()
 }
 

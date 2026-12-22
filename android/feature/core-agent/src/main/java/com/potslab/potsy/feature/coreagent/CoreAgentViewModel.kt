@@ -117,7 +117,7 @@ class CoreAgentViewModel(
         viewModelScope.launch {
             repository.traces.collect { list ->
                 repoTraces = list
-                _ui.update { state -> state.copy(traces = list + state.localTraces) }
+                _ui.update { state -> state.copy(traces = mergeTraces(list, state.localTraces)) }
             }
         }
         viewModelScope.launch {
@@ -250,7 +250,17 @@ class CoreAgentViewModel(
                 }
             } else {
                 val message = (created as? com.potslab.potsy.core.common.AppResult.Error)?.message
-                _ui.update { it.copy(error = message ?: "Не удалось создать стикер") }
+                if (message != null && message.startsWith("Стикер уже существует")) {
+                    // Инструмент tasks_create уже сохранил стикер в репозитории — предложение выполнено.
+                    _ui.update { state ->
+                        state.copy(
+                            proposals = state.proposals.filterNot { it.id == sticker.id },
+                            statusNote = "Стикер уже в списке: ${sticker.title}",
+                        )
+                    }
+                } else {
+                    _ui.update { it.copy(error = message ?: "Не удалось создать стикер") }
+                }
             }
         }
     }
@@ -334,7 +344,7 @@ class CoreAgentViewModel(
                     )
                 _ui.update { state ->
                     val local = state.localTraces.filterNot { it.id == trace.id } + trace
-                    state.copy(localTraces = local, traces = repoTraces + local)
+                    state.copy(localTraces = local, traces = mergeTraces(repoTraces, local))
                 }
             }
             is AgentEvent.ToolFinished -> {
@@ -351,7 +361,7 @@ class CoreAgentViewModel(
                             )
                     val local = state.localTraces.map { if (it.id == updated.id) updated else it } +
                         if (existing == null) listOf(updated) else emptyList()
-                    state.copy(localTraces = local, traces = repoTraces + local)
+                    state.copy(localTraces = local, traces = mergeTraces(repoTraces, local))
                 }
             }
             is AgentEvent.Artifact -> {
@@ -420,5 +430,10 @@ class CoreAgentViewModel(
     private fun mergeMessages(repo: List<ChatMessage>, local: List<ChatMessage>): List<ChatMessage> {
         val localIds = local.map { it.id }.toSet()
         return (repo.filterNot { it.id in localIds } + local).sortedBy { it.timestamp }
+    }
+
+    private fun mergeTraces(repo: List<ToolTrace>, local: List<ToolTrace>): List<ToolTrace> {
+        val localIds = local.map { it.id }.toSet()
+        return (repo.filterNot { it.id in localIds } + local).sortedBy { it.startedAt }
     }
 }

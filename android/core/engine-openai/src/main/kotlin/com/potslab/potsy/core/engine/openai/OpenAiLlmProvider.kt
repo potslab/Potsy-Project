@@ -191,11 +191,24 @@ class OpenAiLlmProvider(
                             ChatRole.ASSISTANT -> {
                                 put("role", "assistant")
                                 put("content", message.text)
+                                if (message.toolCalls.isNotEmpty()) {
+                                    putJsonArray("tool_calls") {
+                                        message.toolCalls.forEach { call ->
+                                            addJsonObject {
+                                                put("id", call.id)
+                                                put("type", "function")
+                                                putJsonObject("function") {
+                                                    put("name", call.name)
+                                                    put("arguments", call.argumentsJson)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             ChatRole.TOOL -> {
                                 put("role", "tool")
-                                // В ChatMessage нет отдельного поля tool_call_id — используем turnId/id.
-                                put("tool_call_id", message.turnId ?: message.id)
+                                put("tool_call_id", message.toolCallId ?: message.turnId ?: message.id)
                                 put("content", message.text)
                             }
                         }

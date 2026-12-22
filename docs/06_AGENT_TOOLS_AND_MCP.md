@@ -4,10 +4,13 @@
 (`android/core/contracts/.../AgentContracts.kt`, `android/core/model/.../Privacy.kt`,
 `Agent.kt`), mock-эталон — `android/core/mock/.../agent/MockAgentOrchestrator.kt`,
 `MockMcpAndTools.kt`, фикстуры `SystemFixtures.toolDefinitions`, `mcpServers`, `mcpTools`,
-`mcpStatuses`, `defaultPermissions`. На `51ca321` в `prod`-flavor оркестратор, `DeviceTools` и
-MCP — безопасные заглушки из `:core:prod-support` (`ProdAgentOrchestrator` — честный
-`AgentEvent.Error`, `ProdDeviceTools` — определения из seed без выполнения, `ProdMcpClient` —
-явные ошибки), то есть всё ниже — **(план)**.
+`mcpStatuses`, `defaultPermissions`. С E3 в `prod`-flavor оркестратор и `DeviceTools` реальные
+(`:core:prod-support`): `RoutingLlmProvider` (профили/Air-Gap, `AgentSource` по endpoint),
+`DefaultAgentOrchestrator` (ReAct, tool calling, ASK-подтверждения, трейсы, артефакты,
+стикер-предложения, предпросмотр звонка, история в Room), `DefaultDeviceTools` +
+`ProdToolDefinitions` + `PermissionResolver` (20 определений; рабочие vault/tasks/phone/contacts/
+calendar/companion/artifact/now, `web_search` режется Air-Gap и пока не подключён). `ProdMcpClient`
+остаётся безопасной заглушкой (MCP — отдельная задача).
 Смежные документы: [04](04_AI_PROVIDERS_AND_MODELS.md) (LLM/Function Calling), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md)
 (RAG/стикеры), [07](07_TELEPHONY_SPEC.md) (звонки), [08](08_ESP32_S3_BLE_SPEC.md) (компаньон),
 [09](09_SECURITY_PRIVACY_AND_TESTING.md) (Air-Gap/секреты/тесты).
@@ -163,9 +166,14 @@ for step in 1..MAX_STEPS:
 - Отмена: `cancelTurn` отменяет корутину сбора `Flow`, закрывает HTTP/локальный стрим,
   отменяет запущенные инструменты (кооперативная отмена), не отправляет подтверждений.
 - `activeProfile()` → текущий `RoutingProfile` из `SettingsRepository`/`RoutingPolicy`.
-- История/трейсы: `AgentTurn`/`ToolTrace` персистятся (таблицы `chat_messages`, `tool_calls`,
-  `tool_traces`, `agent_turns` — docs/03; если для истории чата в БД v1 нет таблиц — добавить
-  миграцией docs/03 §5.4; mock хранит в памяти). `ChatMessage.source` — `AgentSource` из
+- История/трейсы (E3): `AgentTurn` и `ArtifactCard` сериализуются в `chat_messages` со
+  служебными префиксами `__meta_turn__:` и `__meta_artifact__:` (`META_PREFIX="__meta_"`,
+  схема БД v2 не меняется), `ToolTrace` — в `tool_calls` (`ProdAgentRepository.upsertTrace`);
+  обычные сообщения пишутся через `appendMessage`; контракт `AgentRepository` расширен
+  методами `appendMessage`/`upsertTurn`/`upsertTrace`/`upsertArtifact` (no-op по умолчанию,
+  переопределены в prod и mock). Финальный ответ и
+  статус хода (`DONE`/`ERROR`/`CANCELLED`/`AWAITING_CONFIRMATION`) пишет оркестратор.
+  `ChatMessage.source` — `AgentSource` из
   `Done.source`, `turnId` — для группировки.
 - Артефакты: `artifact_create` (`type`, `title`, `markdown`) → `AgentEvent.Artifact`
   (`ArtifactCard(id = "art_<turnId>_<n>"` или id инструмента, `createdAt = now`)); либо
