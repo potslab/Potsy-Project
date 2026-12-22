@@ -2,18 +2,19 @@
 
 Статус: authoritative для `android/core/database`. Все имена таблиц, колонок, индексов и
 классов ниже сверены с кодом (`core/database/src/main/kotlin/com/potslab/potsy/core/database/`)
-и экспортированной схемой
-`core/database/schemas/com.potslab.potsy.core.database.PotsyDatabase/1.json`
-(версия 1, `identityHash = b0b0d251e7461f4a473f2bb66ec802e9`). Не написанное помечено
-**(план)**. Смежные документы: [01_ARCHITECTURE](01_ARCHITECTURE.md) (§3.4, потоки данных),
+и экспортированными схемами
+`core/database/schemas/com.potslab.potsy.core.database.PotsyDatabase/1.json` (версия 1,
+`identityHash = b0b0d251e7461f4a473f2bb66ec802e9`) и `.../2.json` (версия 2, `identityHash =
+a4cf6fd2339343f9015c542f1aab9388`, **актуальная**). Не написанное помечено **(план)**.
+Смежные документы: [01_ARCHITECTURE](01_ARCHITECTURE.md) (§3.4, потоки данных),
 [05_AUDIO_VAULT_RAG_AND_STICKERS](05_AUDIO_VAULT_RAG_AND_STICKERS.md) (Vault, RAG),
 [09_SECURITY_PRIVACY_AND_TESTING](09_SECURITY_PRIVACY_AND_TESTING.md) (SQLCipher, бэкапы).
 
 ## 1. Обзор
 
 - Одна БД приложения: `PotsyDatabase` (пакет `com.potslab.potsy.core.database`), имя файла
-  `potsy.db` (`PotsyDatabase.DB_NAME`), `VERSION = 1`, `exportSchema = true`,
-  `@TypeConverters(Converters::class)`. `@Database` объявляет **16** сущностей.
+  `potsy.db` (`PotsyDatabase.DB_NAME`), `VERSION = 2`, `exportSchema = true`,
+  `@TypeConverters(Converters::class)`. `@Database` объявляет **17** сущностей.
 - Фабрика: `PotsyDatabase.build(context, name = "potsy.db")` →
   `Room.databaseBuilder(...).setDriver(BundledSQLiteDriver()).addCallback(Fts5Callback())
   .addMigrations(PotsyMigrations.MIGRATION_1_2).build()`.
@@ -25,9 +26,9 @@
 - `PotsyDatabase.inMemory(context)` (JVM/Robolectric) НЕ подключает `Fts5Callback` и не
   содержит FTS-таблиц. FTS5 SQL проверяется на `sqlite-jdbc` (`JdbcFts5Test`) и на
   устройстве/эмуляторе (`FtsIndexInstrumentedTest`, `Migration1To2Test`).
-- DAO-аксессоры (14): `recordingDao`, `transcriptDao`, `stickerDao`, `promiseDao`,
-  `chatMessageDao`, `toolCallDao`, `callDao`, `vaultDao`, `embeddingDao`, `companionDao`,
-  `modelConfigDao`, `mcpServerDao`, `networkLogDao`, `dailyDigestDao`.
+- DAO-аксессоры (15): `recordingDao`, `transcriptDao`, `stickerDao`, `promiseDao`,
+  `chatMessageDao`, `toolCallDao`, `callDao`, `scheduledCallDao`, `vaultDao`, `embeddingDao`,
+  `companionDao`, `modelConfigDao`, `mcpServerDao`, `networkLogDao`, `dailyDigestDao`.
 - Соглашение: `enum` хранятся строками (`.name`), списки/карты — JSON-колонками (`*Json`),
   `FloatArray` — BLOB little-endian float32 (`Converters`). `OnConflictStrategy.REPLACE` во всех
   `@Insert` DAO.
@@ -42,6 +43,20 @@ erDiagram
   recording_sessions ||--o{ transcript_segments : "recordingId ON DELETE CASCADE"
   recording_sessions ||--o{ stickers : "recordingId ON DELETE SET NULL"
   call_sessions ||--o{ call_transcript_segments : "callId ON DELETE CASCADE"
+  scheduled_calls {
+    TEXT id PK
+    TEXT contactName
+    TEXT phoneNumber
+    TEXT goal
+    INTEGER scheduledAt
+    TEXT repeatRule
+    INTEGER enabled
+    TEXT mode
+    TEXT status
+    INTEGER maxDurationSec
+    INTEGER createdAt
+    INTEGER updatedAt
+  }
 
   recording_sessions {
     TEXT id PK
@@ -257,8 +272,10 @@ erDiagram
 ## 3. Таблицы, поля, индексы (полный перечень)
 
 Обозначения: `PK` — первичный ключ, `FK→t.col` — внешний ключ, `[CASCADE]`/`[SET NULL]` —
-поведение при удалении родителя. Индексы — как в `schemas/.../1.json` (имя индекса Room:
-`index_<table>_<column>`).
+поведение при удалении родителя. Индексы — как в `schemas/.../2.json` (имя индекса Room:
+`index_<table>_<column>`). Таблицы v1 (`1.json`) совпадают структурно, кроме `scheduled_calls`
+(добавлена в v2); `pinned` в `2.json` отсутствует, хотя миграция 1→2 его создаёт — см. §5.2
+и дефект D-1 в `docs/reviews/DOCS_ALIGNMENT.md`.
 
 ### 3.1. Записи и транскрипты
 
@@ -280,8 +297,11 @@ erDiagram
 | `stickerCount` | INTEGER default 0 | денормализованный счётчик стикеров |
 | `createdAt` | INTEGER default `startedAt` | время создания строки |
 
-Индексы: `startedAt`, `source`. **Важно:** колонки `pinned` в схеме v1 НЕТ — её добавляет
-`MIGRATION_1_2` (шаблон, см. §5). Маппинг в домен: `RecordingSession` (`core/model/.../Recording.kt`).
+Индексы: `startedAt`, `source`. **Важно (v2):** `MIGRATION_1_2` добавляет в `recording_sessions`
+колонку `pinned INTEGER NOT NULL DEFAULT 0` и индекс `index_recording_sessions_pinned`, но в
+`RecordingSessionEntity` и в экспортированной схеме `2.json` поля `pinned`/индекса нет — это
+дефект D-1 (миграция и ожидаемая схема Room расходятся). Маппинг в домен: `RecordingSession`
+(`core/model/.../Recording.kt`).
 
 **`transcript_segments`** (`TranscriptSegmentEntity`)
 
@@ -303,7 +323,7 @@ erDiagram
 
 **`stickers`** (`StickerEntity`, `entity/StickerEntities.kt`) — плоское представление
 `Sticker` (`core/model/.../Sticker.kt`) с полями вложенных `TaskItem`, `CalendarEventDraft`,
-`PromiseItem`, `CallDraft`, `QuoteCard`, `StickerDraft.details`:
+`PromiseItem`, `CallDraft`, `QuoteCard`, `StickerDraft` (`draftDetailsJson`):
 
 | Поле | Тип | Назначение |
 |---|---|---|
@@ -362,6 +382,12 @@ durationMs)`.
 **`call_transcript_segments`** (`CallTranscriptSegmentEntity`): `id` PK, `callId` FK→
 `call_sessions.id` [CASCADE], `speaker`, `role` (`SpeakerRole.name`), `text`, `startMs`,
 `endMs`, `timestamp` default 0. Индексы: `callId`, `startMs`.
+
+**`scheduled_calls`** (`ScheduledCallEntity`, v2, `entity/TelephonyEntities.kt`): `id` PK,
+`contactName`, `phoneNumber` NULL, `goal`, `scheduledAt`, `repeatRule` NULL, `enabled` default 1,
+`mode` default `"SIP_VOIP"`, `status` default `"scheduled"`, `maxDurationSec` default 120,
+`createdAt` default 0, `updatedAt` default 0. Индексы: `scheduledAt`, `status`. DAO
+`ScheduledCallDao` (`upsert`, `observeAll`, `getById`, `deleteById`, `updateStatus`).
 
 ### 3.5. Vault и эмбеддинги
 
@@ -494,7 +520,7 @@ data class FtsHit(val id: String, val parentId: String, val title: String, val s
    (`android/core/database/build.gradle.kts`). Каждое изменение сущности → новый
    `schemas/com.potslab.potsy.core.database.PotsyDatabase/<N>.json` (генерируется сборкой) и
    коммит этого файла.
-2. **Повышение версии:** `PotsyDatabase.VERSION` (сейчас `1`) увеличить на 1; в
+2. **Повышение версии:** `PotsyDatabase.VERSION` (сейчас `2`) увеличить на 1; в
    `PotsyMigrations` добавить `val MIGRATION_<old>_<new>: Migration` с реализацией
    `override fun migrate(connection: SQLiteConnection)` (Room 2.8, API `androidx.sqlite`
    `SQLiteConnection`; DDL — `connection.execSql(...)` через хелпер `internal fun
@@ -519,26 +545,45 @@ data class FtsHit(val id: String, val parentId: String, val title: String, val s
 7. **Индексы:** новый `@Index` в сущности Room создаёт его только при создании БД; миграция
    обязана сделать `CREATE INDEX IF NOT EXISTS index_<table>_<column> ON <table>(<column>)`.
 
-### 5.2. Шаблон `MIGRATION_1_2` (реальный код)
+### 5.2. Миграция `MIGRATION_1_2` (реальный код)
 
-`PotsyMigrations.kt`:
+`PotsyMigrations.kt` (на HEAD):
 
 ```kotlin
 object PotsyMigrations {
     val MIGRATION_1_2: Migration = object : Migration(1, 2) {
         override fun migrate(connection: SQLiteConnection) {
             connection.execSql("ALTER TABLE recording_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
-            connection.execSql("CREATE INDEX IF NOT EXISTS index_recording_sessions_pinned ON recording_sessions(pinned)")
+            connection.execSql(
+                "CREATE INDEX IF NOT EXISTS index_recording_sessions_pinned ON recording_sessions(pinned)"
+            )
+            connection.execSql(
+                "CREATE TABLE IF NOT EXISTS `scheduled_calls` (" +
+                    "`id` TEXT NOT NULL, `contactName` TEXT NOT NULL, `phoneNumber` TEXT, " +
+                    "`goal` TEXT NOT NULL, `scheduledAt` INTEGER NOT NULL, `repeatRule` TEXT, " +
+                    "`enabled` INTEGER NOT NULL, `mode` TEXT NOT NULL, `status` TEXT NOT NULL, " +
+                    "`maxDurationSec` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                    "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+            )
+            connection.execSql(
+                "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_scheduledAt` ON `scheduled_calls` (`scheduledAt`)"
+            )
+            connection.execSql(
+                "CREATE INDEX IF NOT EXISTS `index_scheduled_calls_status` ON `scheduled_calls` (`status`)"
+            )
             Fts5Callback.createFtsTables(connection)
         }
     }
 }
 ```
 
-Семантика: добавляет `pinned` (INTEGER NOT NULL DEFAULT 0) для закреплённых записей, индекс по
-нему и гарантирует FTS5-таблицы. Внимание: при фактическом подъёме `VERSION` до 2 нужно
-добавить поле `pinned` в `RecordingSessionEntity` (с дефолтом) и закоммитить `schemas/.../2.json`,
-иначе Room не пройдёт проверку схемы при открытии.
+Семантика: `scheduled_calls` (K4) полностью совпадает с `ScheduledCallEntity` и `2.json`;
+`pinned` же в `RecordingSessionEntity` и `2.json` не описан — дефект D-1: на чистой установке
+v2 колонки нет, а БД, поднятая из v1 миграцией, имеет лишнюю колонку и индекс, и Room при
+открытии сравнивает фактическую схему с `2.json` (риск `IllegalStateException` о несовпадении
+схемы). Исправление — добавить `pinned: Boolean = false` + `Index("pinned")` в сущность и
+перегенерировать `2.json` (или убрать DDL `pinned` из миграции) отдельной задачей; текущая
+задача только фиксирует расхождение и не меняет код.
 
 ### 5.3. Тест `Migration1To2Test` (реальный код, образец)
 
@@ -563,16 +608,18 @@ PotsyMigrations.MIGRATION_1_2.migrate(connection)  // применяет миг�
 В тесте используется bundled-драйвер (`BundledSQLiteDriver()`), потому что миграция создаёт
 FTS5-таблицы; `databaseClass = PotsyDatabase::class` позволяет `MigrationTestHelper` читать
 экспортированную схему из assets (`schemas/`). Запуск — только на устройстве/эмуляторе:
-`./gradlew :core:database:connectedDebugAndroidTest` (в прогоне K4: 5/5, из них
-`Migration1To2Test` — 2).
+`./gradlew :core:database:connectedDebugAndroidTest` (в прогоне K4: 5/5:
+`Migration1To2Test` — 2, `FtsIndexInstrumentedTest` — 3). Тест проверяет наличие `pinned` и
+`scheduled_calls` напрямую через SQL и поэтому дефект D-1 (несовпадение с `2.json`) не ловит.
 
 ### 5.4. Когда поднимать версию
 
-Типовые причины для второго агента: `pinned` (шаблон), таблицы под артефакты/ходы агента,
-`audio_files` (учёт аудио для автоудаления), `sip_accounts` (если решите персистить в Room,
-а не в DataStore), `scheduled_calls` (реализована в миграции 1→2, задача K4),
-`speaker_profiles` (эмбеддинг «Мой голос»),
-`vault_sync_state` (mtime/etag для синхронизации). Каждая — отдельная миграция с тестом.
+Типовые причины для следующей миграции (v2→v3): исправление дефекта D-1 (`pinned` в сущности/
+схеме), таблицы под артефакты/ходы агента, `audio_files` (учёт аудио для автоудаления),
+`sip_accounts` (если решите персистить в Room, а не в DataStore),
+`speaker_profiles` (эмбеддинг «Мой голос»), `vault_sync_state` (mtime/etag для синхронизации),
+колонка под `CallDraft.mode` в `stickers` (сейчас режим звонка в схеме не хранится). Каждая —
+отдельная миграция с тестом. `scheduled_calls` уже реализована в миграции 1→2 (K4).
 
 ## 6. Шифрование БД (SQLCipher) — (план)
 

@@ -5,7 +5,11 @@
 `Vault.kt`, `Sticker.kt`, `Digest.kt`); mock-реализации —
 `core/mock/.../vault/MockVaultServices.kt`, `MockVaultRepository.kt`,
 `core/mock/.../fixtures/VaultFixtures.kt`. Всё, что относится к production-реализации,
-помечено **(план)**. Смежные документы: [03](03_DATABASE_AND_MIGRATIONS.md) (таблицы, FTS5,
+помечено **(план)**; на `51ca321` в `prod`-flavor `VaultRepository`/`RagEngine`/
+`AudioPipelineService` — безопасные заглушки из `:core:prod-support` (`ProdVaultRepository` —
+демо-заметки в памяти, `ProdRagEngine` — пустой индекс/поиск, `ProdAudioPipelineService` —
+поток сообщает, что пайплайн ещё не подключён; без `NotImplementedError`).
+Смежные документы: [03](03_DATABASE_AND_MIGRATIONS.md) (таблицы, FTS5,
 эмбеддинги), [04](04_AI_PROVIDERS_AND_MODELS.md) (GigaAM/Piper/LLM), [06](06_AGENT_TOOLS_AND_MCP.md)
 (инструменты агента), [07](07_TELEPHONY_SPEC.md) (звонки), [08](08_ESP32_S3_BLE_SPEC.md)
 (аудио по BLE: Opus 16 кГц, 60 мс, 960 сэмплов), [09](09_SECURITY_PRIVACY_AND_TESTING.md)
@@ -380,16 +384,21 @@ QUOTE (сильная цитата/фраза дня).
   }
 }
 ```
-Правила маппинга в `StickerEntity` (`core/model/.../Sticker.kt` ↔ `StickerEntities.kt`):
-`type` → `StickerType`, `title/subtitle/confidence/source_quote`, `status = PENDING`,
-`recordingId`, `createdAt/updatedAt = now`, `task.*` → `TaskItem(taskTitle, taskDueAt,
-taskPriority, taskDone=false)`, `calendar_event.*` → `CalendarEventDraft(calendarTitle =
-title, calendarStartAt, calendarEndAt, calendarLocation, calendarNotes)`, `promise.*` →
-`PromiseItem(promiseText = title, promiseDueAt, promiseContact, promiseFulfilled=false)`,
-`call_draft.*` → `CallDraft(callContactName, callPhoneNumber, callGoal, callScheduledAt)`,
-`quote.*` → `QuoteCard(quoteText, quoteAuthor, quoteContext)`, `contactName/contactPhone`,
-`notePath`, `draftDetailsJson = "{}"`. Даты/время — epoch ms; если в тексте только «завтра» —
-резолвить относительно `startedAt` записи и часового пояса, иначе `null` (не угадывать).
+Правила маппинга model ↔ `StickerEntity` (`core/model/.../Sticker.kt` ↔ `StickerEntities.kt`):
+`type` → `StickerType`, `title/subtitle/confidence`, `sourceQuote` → `sourceQuote`,
+`status = PENDING`, `recordingId`, `createdAt/updatedAt = now`, `draft` (`StickerDraft(title,
+subtitle, details: Map<String,String>)`) → колонка `draftDetailsJson = "{}"`;
+`task: TaskItem(id, title, dueAt, priority, done)` ↔ колонки `taskTitle/taskDueAt/taskPriority/
+taskDone`; `calendarEvent: CalendarEventDraft(id, title, startAt, endAt, location, notes)` ↔
+`calendarTitle/calendarStartAt/calendarEndAt/calendarLocation/calendarNotes`;
+`promise: PromiseItem(id, text, dueAt, contact, fulfilled)` ↔ `promiseText/promiseDueAt/
+promiseContact/promiseFulfilled`; `callDraft: CallDraft(id, contactName, phoneNumber, goal,
+scheduledAt, mode = SIP_VOIP)` ↔ `callContactName/callPhoneNumber/callGoal/callScheduledAt`
+(колонки для `CallDraft.mode` в `stickers` нет — см. D-3 в `reviews/DOCS_ALIGNMENT.md`);
+`quote: QuoteCard(id, text, author, context)` ↔ `quoteText/quoteAuthor/quoteContext`;
+`contactName/contactPhone`, `notePath` — одноимённые колонки. Даты/время — epoch ms; если в
+тексте только «завтра» — резолвить относительно `startedAt` записи и часового пояса, иначе
+`null` (не угадывать).
 Стикеры не применяются автоматически: предложение → `STICKER_ALERT` на ESP32 (если
 `CompanionLinkState.LINKED`) и карточка в UI; принятие (`StickerRepository.accept(id)`):
 `TASK` → `Tasks/<title>.md` (+ `tasks`), `CALENDAR_EVENT` → `CalendarContract` (через

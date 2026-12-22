@@ -53,6 +53,8 @@ flowchart TB
   end
   subgraph core["core/*"]
     designsystem; model; common; contracts; database; security; mock
+    engineOpenai["engine-openai (E1)"]
+    prodSupport["prod-support (E2)"]
   end
   app --> feature
   feature --> designsystem
@@ -63,6 +65,19 @@ flowchart TB
   app --> database
   app --> security
   app --> mock
+  app --> engineOpenai
+  app --> prodSupport
+  prodSupport --> contracts
+  prodSupport --> model
+  prodSupport --> common
+  prodSupport --> security
+  prodSupport --> database
+  prodSupport --> engineOpenai
+  engineOpenai --> contracts
+  engineOpenai --> model
+  engineOpenai --> common
+  engineOpenai --> security
+  engineOpenai --> database
   mock --> contracts
   mock --> model
   mock --> common
@@ -120,7 +135,7 @@ flowchart TB
 |---|---|
 | `LlmProvider` | `streamChat(messages, tools, config): Flow<LlmStreamEvent>` (Token, ToolCallRequest, Done, Error), `testConnection(config)` |
 | `EmbeddingProvider` | `embed(texts): List<FloatArray>` |
-| `SttProvider` | `startStreaming(...): Flow<SttEvent>`, `transcribeFile(uri)`, `TranscribeEvent` (Partial, Final, Diarized) |
+| `SttProvider` | `startStreaming(...): Flow<SttEvent>`, `transcribeFile(uri)`, `SttEvent` (Partial, Final, Diarized, Error) |
 | `TtsProvider` | `synthesize(text, voice, speed): Flow<AudioChunk>`, `preview(voice)` |
 | `ModelCatalogRepository` | `openAiModels(baseUrl,key)`, `liteRtCatalog(query)`, `downloadLiteRt(model)`, `gigaAmCatalog()`, `downloadGigaAm()`, `piperCatalog(lang,quality)`, `downloadPiper()`, `installedModels()`, `deleteModel()` — всё `Flow` с прогрессом |
 | `VaultRepository` | `connectTree(uri)`, `tree()`, `read(path)`, `write(path, content)`, `create/rename/delete`, `links()`, `search(query, mode)` |
@@ -128,7 +143,7 @@ flowchart TB
 | `AudioPipelineService` | `state: StateFlow<AudioPipelineState>`, `startCapture(source)`, `stopCapture()`, `events: Flow<CaptureEvent>`, `recentLevels: StateFlow<AudioLevel>` |
 | `AgentOrchestrator` | `send(text, chips): Flow<AgentEvent>`, `confirmTool(id)`, `cancelTurn(id)`, `askAbout(recordingId)` — `AgentEvent` (Delta, ToolStarted, ToolFinished, Artifact, CallPreview, StickerProposal, Done, Error) |
 | `McpClient` | `listTools(server)`, `callTool(server, tool, args)`, `connect/disconnect`, `status` |
-| `TelephonyGateway` | `roleState()`, `callLog()`, `contacts(query)`, `prepareCall(draft)`, `confirmCall(id)`, `endCall()`, `intercept()`, `setBusyAutoAnswer(enabled, greeting)`, `scheduleCall(request)`, `incomingCall`, `activeCall`, `callTranscript`, `screeningDecision` |
+| `TelephonyGateway` | `roleState()`, `callLog()`, `contacts(query)`, `prepareCall(draft)`, `confirmCall(id)`, `endCall()`, `intercept()`, `answerCall(id)`, `declineCall(id)`, `setHandsfree(enabled)`, `setAudioRoute(route)`, `setBusyAutoAnswer(enabled, greeting)`, `setSecretarySettings(settings)`, `scheduleCall(request)`, `cancelScheduledCall(id)`, `simulateIncomingCall(party, mode)`, `supportsIncomingSimulation`, `refreshRoleState()`, `onIncomingScreened(call, decision)`, `scheduledCall(id)`, `updateScheduledCall(schedule)`, потоки `incomingCall`, `activeCall`, `callTranscript`, `screeningDecision`, `schedules`, `secretarySettings` |
 | `CompanionBleClient` | `state: StateFlow<CompanionLinkState>`, `scan()`, `pair(deviceId, code)`, `forget()`, `sendUiState(...)`, `sendChat(...)`, `sendStickerAlert(...)`, `sendCallState(...)`, `events: Flow<BleEvent>` (Button, CallAction, StickerAction, PttFrame), `updateConfig(...)`, `findDevice()` |
 | `DeviceTools` | локальные инструменты агента (Vault, календарь, контакты, задачи, звонки, веб, компаньон, артефакты) |
 
@@ -138,13 +153,15 @@ flowchart TB
 `SettingsRepository` (права инструментов, MCP, приватность, профиль маршрутизации).
 
 ### 3.4. `:core:database`
-Room: `PotsyDatabase` (version 1, `exportSchema = true`, схемы в `core/database/schemas/`).
-Таблицы: `recording_sessions`, `transcript_segments`, `stickers`, `promises`, `chat_messages`,
-`tool_calls`, `call_sessions`, `call_transcript_segments`, `vault_nodes`, `vault_edges`,
-`companions`, `model_configs`, `mcp_servers`, `network_log`, `daily_digests`.
-FTS5-таблицы: `transcript_fts`, `vault_fts`. Векторы: таблица `embeddings` (BLOB float32 или
-отдельный файл — см. `docs/03`). Миграция-шаблон `MIGRATION_1_2` и тест
-`MigrationTestHelper` — в `core/database/src/androidTest` (и/или Robolectric).
+Room: `PotsyDatabase` (version 2, `exportSchema = true`, схемы `core/database/schemas/.../{1,2}.json`).
+Таблицы (17): `recording_sessions`, `transcript_segments`, `stickers`, `promises`, `chat_messages`,
+`tool_calls`, `call_sessions`, `call_transcript_segments`, `scheduled_calls`, `vault_nodes`,
+`vault_edges`, `embeddings`, `companions`, `model_configs`, `mcp_servers`, `network_log`, `daily_digests`.
+FTS5-таблицы: `transcript_fts`, `vault_fts`. Векторы: таблица `embeddings` (BLOB float32).
+Миграция `PotsyMigrations.MIGRATION_1_2` (добавляет `pinned` в `recording_sessions` и таблицу
+`scheduled_calls`) и тесты `MigrationTestHelper` (`Migration1To2Test`, `FtsIndexInstrumentedTest`) —
+в `core/database/src/androidTest`. Деталь схемы и дефект с `pinned` — `docs/03` и
+`docs/reviews/DOCS_ALIGNMENT.md`.
 
 ### 3.5. `:core:designsystem`
 Токены `PotsyColors`/`PotsyTypography`/`PotsyDimens`/`PotsyShapes`, `PotsyTheme`,
@@ -159,11 +176,11 @@ FTS5-таблицы: `transcript_fts`, `vault_fts`. Векторы: таблиц
 
 ### 3.7. `:core:mock`
 Богатые демо-реализации всех контрактов + фикстуры:
-- 6–8 записей/встреч (RU-диалоги с диаризацией, саммари, длительности, источники PHONE/BT/ESP32),
+- 7 записей/встреч (RU-диалоги с диаризацией, саммари, длительности, источники PHONE/BT/ESP32),
   waveform-амплитуды, теги.
-- 10–14 стикеров всех типов с confidence, статусами, связями с записями.
-- Vault: 14+ заметок (Daily/, Transcripts/, Meetings/, Ideas/, Promises/, Tasks/, Audio/),
-  YAML frontmatter, `[[wikilinks]]`, граф 18+ узлов.
+- 13 стикеров всех типов с confidence, статусами, связями с записями.
+- Vault: 20 заметок (Daily/, Transcripts/, Meetings/, Ideas/, Promises/, Tasks/, Audio/),
+  YAML frontmatter, `[[wikilinks]]`, граф 20 узлов / 20+ рёбер.
 - AI Hub: провайдеры OpenAI/OpenRouter/LM Studio, каталог LiteRT-LM (Qwen3-1.7B/4B, Gemma-3-1B,
   Phi-4-mini), каталог GigaAM-v4 (CTC int8, RNN-T int8, Multilingual-v2), каталог Piper
   (RU/EN голоса), симуляция скачивания (прогресс, пауза, удаление), бенчмарк TTFT/tok/s.
@@ -179,13 +196,21 @@ FTS5-таблицы: `transcript_fts`, `vault_fts`. Векторы: таблиц
 
 ### 3.8. `:app`
 `PotsyApplication` (`@HiltAndroidApp`), `MainActivity` (edge-to-edge, один Activity),
-`SpatialShell` (5 пространств + overlay деталей: запись, настройки AI Hub, звонок, устройство),
-`PotsyNavController`/`PotsyBackStack` (состояние в ViewModel), `PotsyRootViewModel`.
-Hilt-модули:
-- `DemoBindingsModule` в `app/src/demo/...` — привязывает `:core:mock` (через `@Binds` на
-  `ContractsModule` в `:core:mock`).
-- `ProdBindingsModule` в `app/src/prod/...` — привязывает `ProdContractsModule` (заглушки,
-  кидающие `NotImplementedError("подключить движок: ...")`, пока движки не реализованы).
+`SpatialShell(repos)` (5 пространств + overlay деталей: `Digest`, `Recording`, `Graph`,
+`OutgoingPreview`, `ActiveCall` — `sealed interface ShellOverlay`; состояние в `rememberSaveable`),
+`PotsyRepositories`, `DemoShowcase`, `AppCoreModule` (Clock/Dispatchers/AudioLevelBus/CryptoManager/
+SafeStorage). Hilt-модули:
+- `DemoBindingsModule` в `app/src/demo/...` — только `@Named("appMode") = "demo"`; сами mock-биндинги
+  приходят из `MockContractsModule` (`:core:mock` подключён `demoImplementation`).
+- `ProdBindingsModule` в `app/src/prod/...` — 26 `@Provides` (25 + `@Named("appMode")`) на живые
+  реализации из `:core:prod-support` (`ProdSettingsRepository`, `ProdAiStore`,
+  `ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` — обёртки над
+  `OpenAi*Provider`, `ProdAiHubRepository`, `ProdAgentRepository`, `ProdPulseRepository`,
+  `ProdStickerRepository`, `ProdAgentOrchestrator`, `ProdVaultRepository`, `ProdRagEngine`,
+  `ProdAudioPipelineService`, `ProdMcpClient`, `ProdDeviceTools`, `ProdCompanionBleClient`,
+  `ProdCompanionRepository`; часть — безопасные заглушки до E3–E5, `ProdStubs.kt` удалён);
+  `ProdTelephonyModule` — `PotsyDatabase.build`, `AndroidTelephonyGateway`,
+  `ProductionTelephonyRepository` (Режим B).
 Flavor `mode { dimension = "mode"; create("demo"); create("prod") }`, `demo` получает
 `applicationIdSuffix ".demo"` и `versionNameSuffix "-demo"`.
 
@@ -195,10 +220,10 @@ Flavor `mode { dimension = "mode"; create("demo"); create("prod") }`, `demo` п�
 | `:feature:pulse` | `PulseScreen` (Сегодня/лента), `DailyDigestScreen`, `RecordingDetailScreen` | `PulseViewModel`, `RecordingDetailViewModel` |
 | `:feature:core-agent` | `CoreAgentScreen` | `CoreAgentViewModel` |
 | `:feature:stickers` | `StickersScreen` | `StickersViewModel` |
-| `:feature:vault` | `VaultScreen`, `VaultGraphScreen` (внутри), `VaultSearchScreen` (внутри) | `VaultViewModel` |
+| `:feature:vault` | `VaultScreen` (включая поиск и редактор), `VaultGraphScreen` | `VaultViewModel` |
 | `:feature:ai-hub` | `AiHubScreen` (секции: Профили, LLM, LiteRT-LM, Embeddings, STT, TTS) | `AiHubViewModel` |
 | `:feature:companion` | `CompanionScreen` | `CompanionViewModel` |
-| `:feature:telephony` | `TelephonyScreen`, `OutgoingCallPreviewScreen`, `ActiveAiCallScreen`, `CallLogScreen`, `SecretaryScheduleScreen` | `TelephonyViewModel`, `ActiveCallViewModel` |
+| `:feature:telephony` | `TelephonyScreen` (вкладки `ModesTab` c `ScreeningListsCard`, журнал, расписание), `OutgoingCallPreviewScreen`, `ActiveAiCallScreen`, `CallLogScreen`, `SecretaryScheduleScreen` | `TelephonyViewModel` |
 | `:feature:settings` | `SettingsScreen` (Инструменты/MCP/Приватность/Батарея) | `SettingsViewModel` |
 
 Навигация в `SpatialShell`: `PotsySpace` PULSE | CORE | STICKERS | VAULT | LINK; LINK содержит
@@ -317,10 +342,14 @@ sequenceDiagram
 
 - `:core:mock` содержит `MockContractsModule` (`@Module @InstallIn(SingletonComponent::class)`)
   с `@Binds` всех контрактов на `Mock*`-реализации и `@Provides` фикстур.
-- `app/src/demo/java/.../DemoModule.kt` подключает `MockContractsModule` (или `@Binds`).
-- `app/src/prod/java/.../ProdBindingsModule.kt` биндит production-реализации. Пока движок не
-  подключён, соответствующий класс лежит в `:core:prod-stubs` (или `app/src/prod`) и кидает
-  `NotImplementedError` с точным указанием контракта и документации.
+- `app/src/demo/java/.../DemoBindingsModule.kt` задаёт только `@Named("appMode") = "demo"`;
+  `MockContractsModule` приходит на classpath через `demoImplementation(project(":core:mock"))`.
+- `app/src/prod/java/.../ProdBindingsModule.kt` биндит production-реализации. С E2 (`51ca321`)
+  это `@Provides` на классы из `:core:prod-support` и `:core:engine-openai` (`OpenAi*Provider`
+  + обёртки `Prod*Provider`); часть контрактов (Vault/RAG/аудио/оркестратор/MCP/инструменты/
+  компаньон) пока закрыта безопасными заглушками `Prod*` в `:core:prod-support` без
+  `NotImplementedError` (`ProdStubs.kt` удалён). `ProdTelephonyModule` даёт
+  `AndroidTelephonyGateway`/`ProductionTelephonyRepository`.
 - Чтобы переключить flavor на реальные движки: реализовать контракт в отдельном модуле
   (например `:core:engine-litert`, `:core:engine-sherpa`, `:core:telephony-sip`), добавить
   зависимость в `app/build.gradle.kts` (только `prodImplementation`) и заменить binding в

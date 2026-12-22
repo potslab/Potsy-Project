@@ -2,10 +2,11 @@
 
 Статус: рабочий план для второго агента. Задачи первого агента (UI, дизайн-система,
 системные точки звонков/манифест, см. [11_IMPLEMENTATION_PLAN.md](11_IMPLEMENTATION_PLAN.md),
-задачи 0.5–0.7) идут параллельно; второй агент **не переписывает** `feature/*` и
+задачи 0.5–0.7) выполнены (K2/K3/K4); второй агент **не переписывает** `feature/*` и
 `:core:designsystem`, а реализует контракты `:core:contracts` в движках/репозиториях (docs/01
 §6, docs/00 §5). ID задач (MVP-1 … MVP-8, v1-*, v2-*) — стабильные ключи для отчётов и
 kanban-карточек; порядок внутри этапа = приоритет при равных зависимостях.
+Фактический статус — §1.1; последняя сверка docs↔код — `docs/reviews/DOCS_ALIGNMENT.md`.
 
 Обязательные правила для каждой задачи (общие):
 - Контракты `:core:contracts`/`:core:model` менять только при необходимости: сначала
@@ -16,8 +17,8 @@ kanban-карточек; порядок внутри этапа = приорит
   `android/gradle/libs.versions.toml` (AGENTS.md §5) и `prodImplementation(project(...))`;
   feature/`:app` импортируют только `:core:contracts`/`:core:model` (AGENTS.md §1). Demo не
   ломается: `MockContractsModule` остаётся для `demo`; production-биндинги — в
-  `app/src/prod/.../ProdBindingsModule.kt` (заменять `@Binds` с `Prod*` и удалять стаб из
-  `ProdStubs.kt`).
+  `app/src/prod/.../ProdBindingsModule.kt` (заменить `@Provides` заглушки `Prod*` на
+  реальную реализацию/модуль-движок; `ProdStubs.kt` удалён в E2 `51ca321`).
 - **Ноль платных генераций** (и бесплатных реальных API-вызовов) в разработке/тестах: моки,
   MockWebServer, локальные модели/фикстуры. Реальные провайдеры/платы/звонки — только
   владелец вручную.
@@ -55,10 +56,32 @@ kanban-карточек; порядок внутри этапа = приорит
 | v2-3 | Default dialer / `InCallService` + суфлёр | v1-3 | 07 §4.2 |
 | v2-4 | Батарея/duty-cycle, релизная подпись, CI (GitHub Actions — только если владелец разрешит) | v1-7 | 00 §6 |
 
+## 1.1. Фактический статус на HEAD `51ca321` (E2; сверка D2, 2026-12-22)
+
+| ID | Статус | Факт на диске |
+|---|---|---|
+| MVP-0 | сделано иначе | отдельного `:core:net` нет; `NetworkGate`/`RoomNetworkLogSink`/`BlockedByAirGapException` в `:core:engine-openai`; `:core:prod-support` (E2) |
+| MVP-1 | сделано (E1+E2) | `:core:engine-openai` (E1, `cab3c1a`/`402d72d`): `OpenAiLlmProvider`, `OpenAiEmbeddingProvider`, `OpenAiSttProvider`, `OpenAiTtsProvider`, `OpenAiCompatibleClient`, `NetworkGate` (ротация `network_log` до 1000 в E2), `AudioCodecs`/`AudioSources`, 62 `@Test`. `:core:prod-support` (E2, `51ca321`): `ProdAiStore` (`AiProviderConfigStore` на DataStore `potsy_prod_settings` + `SafeStorage`), обёртки `ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider`, `ProdModelCatalogRepository`, `ProdAiHubRepository`, `ProdAgentRepository` (Room), `ProdSettingsRepository`, 18 `@Test`; `ProdBindingsModule` переведён на живые реализации, `ProdStubs.kt` удалён |
+| MVP-2 | план | LiteRT нет |
+| MVP-3 | план | `sherpa-onnx` нет |
+| MVP-4 | план | SAF/RAG prod нет (`ProdVaultRepository` — демо-в-памяти, `ProdRagEngine` — пустой) |
+| MVP-5 | план | `ProdAudioPipelineService` — безопасная заглушка (сообщает, что пайплайн не подключён) |
+| MVP-6 | план | `ProdAgentOrchestrator` (честный `AgentEvent.Error`), `ProdDeviceTools` (seed-определения), `ProdMcpClient` — безопасные заглушки |
+| MVP-7 | план | `ProdCompanionBleClient` — безопасная in-memory модель с демо-устройством; прошивка Potsy Link v1 готова (`4a9112d`) |
+| MVP-8 | частично | `:feature:telephony` + `AndroidTelephonyGateway`/`ProductionTelephonyRepository` (Режим B: CallScreening, CallLog/Contacts, WorkManager-расписание, секретарь, маршруты аудио, уведомления, `ScheduledCallWorker`; миграция 1→2 с `scheduled_calls`); Режим A/`SipCallEngine`, `CallSummaryWorker`, `ScheduledCallReceiver`, `blocked_air_gap` — нет |
+| v1-1 | частично | живые: `ProdSettingsRepository`, `ProdAiHubRepository`, `ProdAgentRepository`, `ProductionTelephonyRepository`, обёртки `ProdPulseRepository`/`ProdStickerRepository` (демо-в-памяти), `ProdCompanionRepository` (над безопасным BLE-клиентом); персистентность Pulse/Sticker — после E4 |
+| v1-2..v1-8, v2-* | план | — |
+
+Гейты на `74b509a`: `assembleDemoDebug`/`assembleProdDebug`/`testDemoDebugUnitTest` (258 tests)
+— зелёные (ревью `t_ee0e0b0f`); `:core:database:connectedDebugAndroidTest` — 5/5; прошивка
+`ctest` 7/7, `pio run` ×2 SUCCESS. На `51ca321` unit-тестов **276** (258 + 18 в
+`:core:prod-support`); результат прогона E2 — см. docs/00 §2.1 и `docs/reviews/DOCS_ALIGNMENT.md`.
+
 ## 2. MVP (M1a) — «локальное ядро работает на устройстве»
 
 ### MVP-0. Каркас движков и DI — ~0.5–1 день
-**Что:** модули `:core:net` (фабрика HTTP-клиентов + `NetworkGate`-интерфейс),
+**Что:** модули `:core:net` (фабрика HTTP-клиентов + `NetworkGate`-интерфейс) — на HEAD функции
+сети реализованы в `:core:engine-openai` (`NetworkGate` + `RoomNetworkLogSink`), а не в `:core:net`,
 пустые/каркасные `:core:engine-openai`, `:core:engine-litert`, `:core:engine-sherpa`,
 `:core:agent`, `:core:mcp`, `:core:vault`, `:core:audio`, `:core:telephony` (можно
 объединять/дробить, но зависимости — от `:core:contracts/:core:model/:core:common/
@@ -70,9 +93,11 @@ kanban-карточек; порядок внутри этапа = приорит
 
 ### MVP-1. Сеть и OpenAI-compatible адаптеры — ~4–6 дней
 **Что (docs/04 §3, docs/09 §2):**
-- `NetworkGateInterceptor` + `NetworkGate` (Air-Gap/профиль/policy LAN-loopback) + запись
-  `network_log` (`NetworkLogSink` в БД) + `BlockedByAirGapException`; редакция query/headers
-  через `SecretRedactor`; `logic`-уровень без Android (тестируемый).
+- `NetworkGate` (в `:core:engine-openai`; в OkHttp-клиенте `OpenAiCompatibleClient` через
+  `ensureAllowed` до `newCall` + ручной 3xx-цикл) — Air-Gap/профиль/policy LAN-loopback — +
+  запись `network_log` (`NetworkLogSink` в БД) + `BlockedByAirGapException`; редакция query/headers
+  через `SecretRedactor`; `logic`-уровень без Android (тестируемый). **Сделано в E1 для
+  OpenAI-клиента**; остальным клиентам (HF, MCP, веб-поиск) — предстоит.
 - `OpenAiCompatibleLlmProvider : LlmProvider`: `streamChat` SSE (`content` → `Token`,
   `tool_calls` по `index` → `ToolCallRequest`, `finish_reason`/`[DONE]` → `Done(usageTokens)`,
   ошибки → `Error`), отмена закрывает соединение; `testConnection`, `listModels`
@@ -188,7 +213,7 @@ RAG, `ToolCallRequest`→права→подтверждения→выполн�
 `AUDIO_DOWN`, `CTRL`, `UI`, `CHAT`, `STICKER`, `OTA` + `AUDIO_UPLINK` — по `PotsyGatt`),
 MTU 247, фрейминг `BleFrameCodec` (`[len u16le]` для JSON, аудио — сырое, чанкование
 ≤ MTU-3), audio Opus 60 мс 16 кГц uplink/24 кГц downlink, pair: bond SC passkey (DISPLAY_ONLY)
-через `BleFrames.PAIR_HELLO/PAIR_RESPONSE`, реконнект backoff 4–60 с, `UI_STATE` при смене
+`PotsyGatt.Opcodes.PAIR_HELLO/PAIR_ACCEPT/PAIR_REJECT` (и `BleFrames` для JSON-фреймов), реконнект backoff 4–60 с, `UI_STATE` при смене
 состояния/экрана, `CHAT_STREAM`/`STICKER_ALERT`/`CALL_STATE`, PTT (`PTT_STATE`),
 `CompanionRepository`-совместимые статусы (`CompanionLinkState`, батарея, RSSI, версия
 прошивки — из `HELLO`/info), пересылка `OTA_CTRL` (v1 info/reboot; v2 OTA begin/chunk/end).
@@ -215,7 +240,7 @@ MTU 247, фрейминг `BleFrameCodec` (`[len u16le]` для JSON, аудио
 через `ACTION_CALL`/`ACTION_DIAL`; `PLUGIN` → `AppResult.Error("Режим «Плагин» не подключён")`.
 **Тесты:** docs/07 §13 п.1–7 (unit/Robolectric/WorkManagerTestInitHelper), без реальных
 звонков; ручные (владелец) — SIP/звонки/ESP32-handsfree.
-**DoD:** стаб `ProdTelephonyGateway` заменён; манифест/разрешения/роли/каналы добавлены (или
+**DoD:** `AndroidTelephonyGateway`/`ProductionTelephonyRepository` (было `ProdTelephonyGateway`-стаб) заменены; манифест/разрешения/роли/каналы добавлены (или
 сверены с задачами первого агента 0.7 — единый набор в `AndroidManifest.xml`, не дублировать);
 гейты; отчёт.
 
@@ -341,9 +366,9 @@ Medium-бюджет; при провале — оптимизация/бюдже
   владелец вручную.
 - Не коммитит секреты, ключи, токены, ПДн, реальные номера/транскрипты; не пушит без
   указания.
-- Не меняет существующие миграции БД (`MIGRATION_1_2` уже применена в `Migration1To2Test`);
-  не отключает/не подменяет `Fts5Callback`/`BundledSQLiteDriver` (FTS5 на устройстве
-  проверен — 4/4).
+- Не меняет существующие миграции БД (`MIGRATION_1_2` уже применена в `Migration1To2Test`;
+  дефект `pinned`/`2.json` — D-1 в отчёте D2); не отключает/не подменяет `Fts5Callback`/
+  `BundledSQLiteDriver` (FTS5 на устройстве проверен — 5/5).
 - Не обещает в UI/доках невозможного платформой (захват SIM-аудио, фоновая запись без
   foreground-уведомления, точные алармы без разрешения и т.п.) — формулировки из docs/07 §2
   и docs/09.

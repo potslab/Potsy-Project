@@ -132,6 +132,8 @@ fun PotsyParticleAvatar(
 | `AudioReactiveSimulator` | `components/AudioReactiveSimulator.kt` | демо-панель/переключатель симуляции речи для аватара (`IDLE→LISTENING→THINKING→SPEAKING`) |
 | `PotsyHaptics` | `components/PotsyHaptics.kt` | тактильная отдача: смена состояния аватара, подтверждение стикера, свайп пространства, удержание PTT (`HapticFeedbackType`/`VibrationEffect`) |
 | `MarkdownLite` | `components/MarkdownLite.kt` | облегчённый рендер Markdown: заголовки, списки, чекбоксы, код, `[[wikilinks]]` (кликабельные), frontmatter-блок |
+| `PotsyControls` | `components/PotsyControls.kt` | набор атомарных контролов HUD-стиля: `PotsyButton`, `PotsyChip`, `PotsyBadge`, `PotsyToggle`, `PotsySwitchRow`, `PotsyTextField`, `PotsySliderRow`, `PotsyProgress`, `PotsyOptionRow`, `PotsySectionHeader`, `PotsyDivider`, `PotsyMetaLine`, `PotsyPanel`, `PotsyWrapRow` |
+| `PotsyGlyphs` | `components/PotsyGlyphs.kt` | собственный набор глифов (`enum PotsyGlyph`, рисуются на Canvas, без сторонних icon-библиотек) для пространств `PotsySpace` и кнопок |
 
 ## 6. Навигация и переходы
 

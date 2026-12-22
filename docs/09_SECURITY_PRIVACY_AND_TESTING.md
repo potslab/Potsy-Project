@@ -1,8 +1,10 @@
 # 09 — Безопасность, приватность, Air-Gap и тест-план
 
 Статус: спецификация для второго (backend) агента + обязательные правила тестирования. Реальные
-классы/тесты, указанные как «реальный код», уже есть в репозитории (коммит `25fdd87` для
-Android, `572d30e`/`878ca24` для прошивки); помеченное **(план)** — цель для реализации.
+классы/тесты, указанные как «реальный код», уже есть в репозитории (актуальный срез — `51ca321`
+для Android: K1 `25fdd87` + K2/K3 `5f32897` + K4 `92b14d1`/`74b509a` + E1 `cab3c1a`/`402d72d` +
+E2 `51ca321`; `572d30e`/`878ca24` + `4a9112d` для прошивки); помеченное **(план)** — цель для
+реализации.
 Смежные документы: [01](01_ARCHITECTURE.md) (слои/DI), [03](03_DATABASE_AND_MIGRATIONS.md)
 (SQLCipher/бэкапы/миграции), [04](04_AI_PROVIDERS_AND_MODELS.md) (секреты/провайдеры/Air-Gap
 маршрутизация), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) (Vault/аудио/права), [06](06_AGENT_TOOLS_AND_MCP.md)
@@ -161,9 +163,9 @@ data class `NetworkCallRecord` — в `:core:contracts`):
 ### 4.1. База данных (SQLCipher — план)
 
 - Сейчас: Room + `BundledSQLiteDriver` (`androidx.sqlite:sqlite-bundled`), БД
-  `potsy.db` (docs/03; имя/версия — в `PotsyDatabase`), `allowBackup="false"` в манифесте;
-  FTS5 создаётся `Fts5Callback` (включая на устройстве — проверено на `potsy_test` API 34, 4/4
-  инструментальных теста).
+  `potsy.db` (`PotsyDatabase`, версия 2 — docs/03), `allowBackup="false"` в манифесте;
+  FTS5 создаётся `Fts5Callback` (включая на устройстве — проверено на `potsy_test` API 34, 5/5
+  инструментальных тестов).
 - Цель (v1, docs/00 §6): SQLCipher (например `net.zetetic:sqlcipher-android` + `androidx.sqlite:
   sqlite`; поддержка FTS5 в сборке SQLCipher и `BundledSQLiteDriver`-совместимость — проверить
   в tech-исследовании; альтернатива — `SupportOpenHelperFactory` с `room-runtime`).
@@ -213,7 +215,7 @@ data class `NetworkCallRecord` — в `:core:contracts`):
 | `CALENDAR` (`READ_CALENDAR`, `WRITE_CALENDAR`) | чтение слотов/создание событий (инструменты/стикеры) | при первом вызове calendar-инструмента/принятии `CALENDAR_EVENT` |
 | `READ_CONTACTS`/`WRITE_CONTACTS` | поиск/создание контактов, имена в звонках | при `contacts_search`/принятии `CONTACT`/скрининге |
 | `READ_CALL_LOG` (опц.) | журнал/имена в звонках | при открытии журнала; не обязателен |
-| `ANSWER_PHONE_CALLS`, `CALL_PHONE` | поднять/отклонить/исходящий SIM-звонок (Режим B), `READ_PHONE_STATE` для состояния | при запросе роли/действии; при отсутствии — `ACTION_DIAL` с участием пользователя |
+| `ANSWER_PHONE_CALLS`, `CALL_PHONE` | поднять/отклонить/исходящий SIM-звонок (Режим B), `READ_PHONE_STATE` для состояния | при запросе роли/действии; при отсутствии — `ACTION_DIAL` с участием пользователя. В текущем манифесте объявлен только `CALL_PHONE`; `ANSWER_PHONE_CALLS` не используется (ответ/сброс SIM-звонка — в системном диалере, docs/07 §11) |
 | `ROLE_CALL_SCREENING`, `ROLE_DIALER` (специальные доступы, не runtime) | `PotsyCallScreeningService`; dialer/суфлёр | онбординг Settings → Телефония, показывать `TelephonyRoleState` |
 | `MANAGE_OWN_CALLS`, `FOREGROUND_SERVICE_PHONE_CALL` | self-managed `ConnectionService`/звонок в фоне (план, Режим A) | объявить в манифесте; проверить политику Play |
 | `SCHEDULE_EXACT_ALARM` (опц., API 31+) / `USE_EXACT_ALARM` | точное время запланированного звонка | запрашивать только если реально нужен `AlarmManager`; иначе WorkManager (~15 мин) |
@@ -246,21 +248,28 @@ network security config с исключением для loopback/LAN по вы�
 
 ## 7. Тест-план
 
-### 7.1. Текущее состояние (факт на диске, коммит `25fdd87`)
+### 7.1. Текущее состояние (факт на диске, коммит `51ca321`)
 
-- Unit-тесты: **70/70** (`./gradlew testDemoDebugUnitTest --rerun-tasks`, 268 задач):
-  `:core:database` 10 (`DatabaseTest`, `JdbcFts5Test`), `:core:mock` 40
-  (`AgentOrchestratorTest`, `DeviceLinkTest`, `MockProvidersTest`, `RepositoriesTest`),
-  `:core:security` 2 (`SecurityTest`), `:core:model` 12 (`BleFrameCodecTest`), `:core:common` 6
-  (`CommonTest`).
-- Инструментальные (`:core:database:connectedDebugAndroidTest`, AVD `pots_test` API 34): **4/4**
+- Unit-тесты: **276** `@Test` в 16 модулях (`git grep -c @Test` на HEAD; XML-результаты
+  `testDemoDebugUnitTest`: 276 tests / 0 fail / 0 err / 0 skip): `:core:engine-openai` 62,
+  `:feature:telephony` 47, `:core:mock` 42, `:core:designsystem` 42, `:core:prod-support` 18,
+  `:core:model` 12, `:core:database` 10 (`DatabaseTest` 7 + `JdbcFts5Test` 3), `:core:common` 6,
+  `:core:security` 2 (`SecurityTest`), feature-модули: `ai-hub` 5, `companion` 4, `core-agent` 8,
+  `pulse` 5, `settings` 4, `stickers` 4, `vault` 5. (На `74b509a` было 258; E2 добавил 18.)
+- Инструментальные (`:core:database:connectedDebugAndroidTest`, AVD `pots_test` API 34): **5/5**
   — `FtsIndexInstrumentedTest` (3: FTS5 на устройстве, маппинг колонок, поиск vault/transcripts),
-  `Migration1To2Test` (1: `MigrationTestHelper` 1→2).
-- Сборки: `assembleDemoDebug` (APK `android/app/build/outputs/apk/demo/debug/app-demo-debug.apk`,
-  18 591 197 Б), `assembleProdDebug` — `BUILD SUCCESSFUL`.
-- Прошивка: host-тесты — `ctest` **7/7** (`hg_potsy_tests` 19/19, `hg_core_tests` 828,
-  `hg_copots_tests` 68), `pio run -e xiaozhi-cube-154`/`-e zhengchen-154` SUCCESS; merged-образы
-  в `release/firmware/`, `SHA256SUMS.firmware` проверяется `sha256sum -c`.
+  `Migration1To2Test` (2: `MigrationTestHelper` 1→2 — `pinned`+FTS5 и `scheduled_calls`).
+- Сборки на `51ca321` (артефакты в `android/app/build/outputs/apk/`): `assembleDemoDebug`
+  (`demo/debug/app-demo-debug.apk`, 20 252 585 Б) и `assembleProdDebug`
+  (`prod/debug/app-prod-debug.apk`, 20 966 482 Б); `./gradlew --offline assembleProdDebug
+  testDemoDebugUnitTest` — `BUILD SUCCESSFUL` (задачи up-to-date после сборки E2).
+- Прошивка (проверено на хосте 2026-12-22): host-тесты — `ctest` **7/7** (`hg_potsy_tests` 27/27,
+  `hg_core_tests` 836, `hg_copots_tests` 68), `pio run -e xiaozhi-cube-154`/`-e zhengchen-154`
+  SUCCESS (юнит-бины 941 744 / 945 344 Б); merged-образы в `release/firmware/` (1 072 816 /
+  1 076 416 Б), `SHA256SUMS.firmware` проверяется `sha256sum -c` (OK).
+- Манифест `:app` на `51ca321`: `INTERNET` + `usesCleartextTraffic="true"` (обосновано в
+  комментарии: локальные OpenAI-compatible серверы; внешний `http://` отклоняется в `ProdAiStore`);
+  `allowBackup="false"` сохранён.
 
 ### 7.2. Команды гейтов (обязательно прогонять перед сдачей задачи)
 
@@ -373,7 +382,7 @@ pio run -e zhengchen-154
 
 ## 8. Чеклист второго агента по безопасности и тестам
 
-- [ ] `NetworkGateInterceptor` + `network_log` + Air-Gap/профиль во всех клиентах; тесты §7.3.
+- [ ] `NetworkGate` + `network_log` + Air-Gap/профиль во всех клиентах; тесты §7.3.
 - [ ] Все секреты — через `SafeStorage` (новые ключи — по таблице §3); `SecretRedactor` на
       ошибках/логах; `HttpLoggingInterceptor` выключен/редактирован.
 - [ ] `ConfigExporter` round-trip + импорт без ключей; MCP/SIP-секреты не попадают в БД/экспорт.

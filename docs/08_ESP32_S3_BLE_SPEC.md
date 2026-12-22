@@ -106,7 +106,7 @@ bond (passkey/just-works запрещён, только SC), затем прик
 
 | Характеристика | UUID | Свойства (телефон) | Направление | Формат |
 |---|---|---|---|---|
-| `POTSY_SERVICE` | `7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` | primary | — | — |
+| *(Service)* | `7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` | primary | — | — (`PotsyGatt.SERVICE_UUID` / `kServiceUuid`) |
 | `AUDIO_UPLINK` | `…5e02` | WRITE_NO_RESPONSE \| WRITE | устройство → телефон | сырой Opus-пакет (один пакет на write/notify) |
 | `AUDIO_DOWNLINK` | `…5e03` | NOTIFY | телефон → устройство | сырой Opus-пакет |
 | `CTRL_EVENTS` | `…5e04` | WRITE \| NOTIFY | оба | `[len:u16le][payload]`, payload = `[opcode:u8][args]` |

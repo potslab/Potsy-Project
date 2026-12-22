@@ -1,6 +1,6 @@
 # 11 — План реализации и статус
 
-Обновляется Archi по мере выполнения. Текущее состояние и точка продолжения: [`docs/STATUS.md`](STATUS.md). Доска Kanban: `potsy`
+Обновляется Archi по мере выполнения. Текущее состояние и точка продолжения: [`docs/STATUS.md`](STATUS.md) (актуальный статус — §2/§3 docs/00 и §1.1 docs/10; сверка docs↔код — [`docs/reviews/DOCS_ALIGNMENT.md`](reviews/DOCS_ALIGNMENT.md), D2 2026-12-22). Доска Kanban: `potsy`
 (`hermes kanban --board potsy list`).
 
 ## Цели поставки
@@ -28,7 +28,7 @@
 | 0.7 | Android: реальные системные точки звонков (CallScreeningService, CallLog/Contacts, WorkManager-расписание, permissions) и секретарь-UI | Kodi | манифест-компоненты, unit-тесты, сборка |
 | 0.8 | Прошивка: форк CoPots → Potsy Link (GATT, кадры, кнопки, экраны, офлайн-демо) для обеих плат | Tesla | `pio run -e xiaozhi-cube-154` и `-e zhengchen-154` SUCCESS, merged.bin, host-тесты |
 | 0.9 | Проверка на эмуляторе: запуск APK, скриншоты ключевых экранов | Archi/Kodi | скриншоты в `release/screenshots/` |
-| 0.10 | Сверка docs↔код, финальные правки docs 03–10 | Pifiya | нет расхождений (grep путей/классов/UUID/таблиц) |
+| 0.10 | Сверка docs↔код, финальные правки docs 03–10 | Pifiya | нет расхождений; отчёт `docs/reviews/DOCS_ALIGNMENT.md` (D2, 2026-12-22) — выполнен; дефекты кода D-1..D-3 зафиксированы |
 | 0.11 | Независимое ревью: сборки, тесты, соответствие спеке, качество | Linus | вердикт OK/REWORK |
 | 0.12 | Релиз `v0.1.0-alpha` на GitHub с APK + merged-образами + SHA256SUMS | Archi | release-ассеты, ссылки |
 | 0.13 | Итоговая сводка пользователю | Archi | отчёт с фактами |

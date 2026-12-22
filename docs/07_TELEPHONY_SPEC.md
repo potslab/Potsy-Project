@@ -32,7 +32,7 @@ v2), `CallSummaryWorker`, `ScheduledCallReceiver` (AlarmManager), статус `
 [04](04_AI_PROVIDERS_AND_MODELS.md) (GigaAM/Piper/LLM/маршрутизация), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md)
 (аудио-пайплайн/Vault/RAG), [06](06_AGENT_TOOLS_AND_MCP.md) (`phone_prepare_call`/подтверждения),
 [08](08_ESP32_S3_BLE_SPEC.md) (audio/handsfree/BLE), [03](03_DATABASE_AND_MIGRATIONS.md)
-(таблицы `call_sessions`, `call_transcript_segments`), [09](09_SECURITY_PRIVACY_AND_TESTING.md)
+(таблицы `call_sessions`, `call_transcript_segments`, `scheduled_calls`), [09](09_SECURITY_PRIVACY_AND_TESTING.md)
 (права/приватность/Air-Gap).
 
 ## 1. Контракт `TelephonyGateway` и модели
@@ -49,12 +49,18 @@ interface TelephonyGateway {                          // core/contracts/Telephon
     suspend fun answerCall(id: String): AppResult<Unit>
     suspend fun declineCall(id: String): AppResult<Unit>
     suspend fun setHandsfree(enabled: Boolean): AppResult<Unit>
+    suspend fun setAudioRoute(route: AudioRoute): AppResult<Unit>
     suspend fun setBusyAutoAnswer(enabled: Boolean, greeting: String)
     suspend fun setSecretarySettings(settings: SecretarySettings)
     suspend fun scheduleCall(request: ScheduledCall): AppResult<ScheduledCall>
     suspend fun cancelScheduledCall(id: String): AppResult<Unit>
     /** Демо-триггер входящего вызова (в prod — реальный CallScreeningService). */
     suspend fun simulateIncomingCall(party: CallParty, mode: CallMode = CallMode.SIM_SCREENING): CallSession? = null
+    val supportsIncomingSimulation: Boolean get() = false
+    fun refreshRoleState() {}
+    suspend fun onIncomingScreened(call: CallSession, decision: ScreeningDecision) {}
+    suspend fun scheduledCall(id: String): ScheduledCall? = null
+    suspend fun updateScheduledCall(schedule: ScheduledCall) {}
     val incomingCall: StateFlow<CallSession?>
     val activeCall: StateFlow<CallSession?>
     val callTranscript: StateFlow<List<CallTranscriptEntry>>
@@ -64,7 +70,7 @@ interface TelephonyGateway {                          // core/contracts/Telephon
 }
 ```
 
-Модели (`model/Telephony.kt`, `AudioRoute` — `model/Recording.kt`/`Ui.kt`):
+Модели (`model/Telephony.kt`, `AudioRoute` — `model/Recording.kt`):
 - `CallState`: `IDLE`, `RINGING`, `DIALING`, `ACTIVE_AGENT`, `ACTIVE_USER`, `ENDED`.
 - `CallDirection`: `INCOMING`, `OUTGOING`. `CallMode`: `SIP_VOIP` («VoIP/SIP»), `SIM_SCREENING`
   («SIM (скрининг)»), `PLUGIN` («Плагин»).
@@ -79,7 +85,7 @@ interface TelephonyGateway {                          // core/contracts/Telephon
   ассистент Алексея. Чем могу помочь?", maxDurationSec = 120, createStickers = true,
   notifyCompanion = true)`.
 - `ScheduledCall(id, contactName, phoneNumber?, goal, scheduledAt, repeatRule?, enabled = true,
-  mode = SIP_VOIP, status = "scheduled")`.
+  mode = SIP_VOIP, status = "scheduled", maxDurationSec = 120)`.
 - `CallLogEntry(id, party, direction, mode, state, startedAt, durationMs, summary = "",
   stickerIds = emptyList(), recorded = true)`.
 - `Contact(id, name, phoneNumber, organization?, notes?)`.
@@ -444,10 +450,10 @@ RRULE-подобная (подмножество: `FREQ=DAILY;INTERVAL=1`, `FREQ
   для «Перезвонить»; кнопки: TALK (PTT/ответ на входящий звонок? — согласовать с docs/08 §3:
   TALK=BOOT, UP/DOWN=громкость; для входящего — UP «Ответить», DOWN «Отклонить», отображать
   на экране; в v1 приоритет — управление с телефона, на ESP32 — отображение + PTT).
-- Переключение маршрута: UI (телефон) и/или кнопка на устройстве; `setHandsfree(enabled)`
-  или выбор `audioRoute` (план: метод `setAudioRoute(route: AudioRoute): AppResult<Unit>` —
-  если нужен, добавлять в контракт с обновлением mock/тестов/docs; в v1 — `setHandsfree`
-  покрывает ESP32↔телефон, BT — системный маршрут через `AudioManager`).
+- Переключение маршрута: UI (телефон) и/или кнопка на устройстве; `setHandsfree(enabled)` и
+  `setAudioRoute(route: AudioRoute)` (метод есть в контракте и реализован в mock/prod:
+  `AudioRouteController` переключает `PHONE_MIC`/`PHONE_SPEAKER`/`BT_HEADSET`/`ESP32_HANDSFREE`;
+  реальное BLE-аудио — с движком Режима A, деградация при потере BLE — по следующему пункту).
 - Деградация: нет `CompanionLinkState.LINKED`/BLE потерян → `setHandsfree(false)`-эквивалент
   (маршрут на телефон), уведомление, звонок продолжается; на ESP32 — экран `offline_error`.
 - BT-гарнитура: системный `AudioManager`/`core-telecom` маршрут `BT_HEADSET`; `speakerOn`
@@ -473,6 +479,10 @@ RRULE-подобная (подмножество: `FREQ=DAILY;INTERVAL=1`, `FREQ
   уведомлением об ошибке, пока движок Режима A — заглушка.
 - `ScheduledCallWorker` (WorkManager) — реализовано; `ScheduledCallReceiver` (AlarmManager) —
   не реализован (WorkManager, точность ~15 мин).
+- Кнопки ответа/отклонения/завершения SIM-звонка в UI меняют только модель приложения
+  (`answerCall`/`declineCall`/`endCall`): разрешения `ANSWER_PHONE_CALLS` нет, сам звонок
+  пользователь поднимает/сбрасывает в системном диалере, модель синхронизируется по CALL_STATE
+  (`SimCallStateMachine`).
 - `CallSummaryWorker` (план): после `ENDED` — транскрипт → `MeetingSummary` (LLM, background-
   конфиг) → `call_sessions.summary`, заметка Vault, стикеры; при Air-Gap — локальная модель
   или «саммари недоступно (локальная модель не установлена)» без потери транскрипта.

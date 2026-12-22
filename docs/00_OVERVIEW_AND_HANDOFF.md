@@ -1,10 +1,13 @@
 # 00 — Обзор проекта и передача второму агенту (handoff)
 
-Статус: рабочий документ передачи. Состояние зафиксировано на коммитах
-`25fdd87` (Android-фундамент K1) и `878ca24` (прошивка Potsy Link v1), ветка `main`,
-дата среза — 2026-12-21. Всё, что в репозитории ещё не написано, помечено **(план)**:
-у такого пункта указан целевой контракт/класс из `:core:contracts` / `:core:model`
-или спецификация из `docs/01`, `docs/02`, `docs/08`.
+Статус: рабочий документ передачи. Состояние зафиксировано на коммите `51ca321`
+(ветка `main`, срез 2026-12-22): Android — K1 `25fdd87` + K2, K3 `5f32897`, K4
+`92b14d1`/`74b509a` (телефония SIM), E1 `cab3c1a`/`402d72d` (`:core:engine-openai`),
+E2 `51ca321` (`:core:prod-support`: настройки/AI Hub/провайдеры/история агента на реальных
+хранилищах); прошивка — Potsy Link v1 `572d30e`/`878ca24` + rework `4a9112d`. Всё, что в репозитории
+ещё не написано, помечено **(план)**: у такого пункта указан целевой контракт/класс из
+`:core:contracts` / `:core:model` или спецификация из `docs/01`, `docs/02`, `docs/08`.
+Сверка docs↔код — [`docs/reviews/DOCS_ALIGNMENT.md`](reviews/DOCS_ALIGNMENT.md).
 
 Смежные документы: [01_ARCHITECTURE](01_ARCHITECTURE.md) (слои, потоки, DI),
 [02_DESIGN_SYSTEM](02_DESIGN_SYSTEM.md) (UI-система и аватар),
@@ -38,34 +41,50 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 
 ## 2. Что уже реализовано (факт на диске)
 
-### 2.1. Android: `android/` (коммит `25fdd87`)
+### 2.1. Android: `android/` (коммит `51ca321`, E2)
 
-Что собирается и проверяется сейчас:
+Что фактически есть в репозитории (18 Gradle-модулей: `settings.gradle.kts`):
 
 | Модуль | Фактическое содержимое | Статус |
 |---|---|---|
 | `:core:model` | 13 файлов: `Recording.kt`, `Sticker.kt`, `Agent.kt`, `Ai.kt`, `Vault.kt`, `Telephony.kt`, `Companion.kt`, `PotsyGatt.kt`, `BleFrames.kt`, `BleFrameCodec.kt`, `Privacy.kt`, `Ui.kt`, `Digest.kt` | готово |
 | `:core:common` | `AppResult`, `DispatcherProvider`/`AppDispatchers`, `AudioLevelBus`, `AppLogger`, `ClockProvider`/`SystemClockProvider`, `Formatters`, `SecretPatterns` | готово |
-| `:core:contracts` | 6 файлов: `Providers.kt`, `VaultContracts.kt`, `AgentContracts.kt`, `TelephonyContracts.kt`, `CompanionContracts.kt`, `UiRepositories.kt` — все 20 контрактов | готово |
+| `:core:contracts` | 7 файлов: `Providers.kt`, `VaultContracts.kt`, `AgentContracts.kt`, `TelephonyContracts.kt`, `CompanionContracts.kt`, `UiRepositories.kt`, `AiProviderConfig.kt` — все 20 контрактов + `ProviderConfigStore`, `NetworkPolicy`, `NetworkLogSink`, `NetworkCallRecord` | готово |
 | `:core:security` | `CryptoManager`, `KeystoreCryptoManager` (AES-256-GCM), `SafeStorage`/`DataStoreSafeStorage`, `SecretRedactor`, `ConfigExporter` | готово |
-| `:core:database` | Room v1: 16 `@Entity`, 14 DAO, `Converters`, `Fts5Callback`, `FtsIndex`, `PotsyMigrations.MIGRATION_1_2`, `schemas/.../1.json`, 10 unit + 4 instrumented теста | готово |
-| `:core:mock` | `MockContractsModule` (@Binds всех 20 контрактов) + `MockLlmProvider`, `MockEmbeddingProvider`, `MockSttProvider`, `MockTtsProvider`, `MockModelCatalogRepository`, `MockAgentOrchestrator`, `MockMcpClient`, `MockDeviceTools`, `MockVaultRepository`, `MockRagEngine`, `MockAudioPipelineService`, `MockCompanionBleClient`, `MockTelephonyGateway`, 7 mock-репозиториев UI, фикстуры (`AiFixtures`, `RecordingStickerFixtures`, `VaultFixtures`, `SystemFixtures`) | готово |
-| `:core:designsystem` | **только тема**: `theme/PotsyColors.kt` (`PotsyColors`, `LocalPotsyColors`, `LocalReducedMotion`), `theme/PotsyTheme.kt` (`PotsyTheme`, `PotsyBackground`). Компоненты, аватар, dock, deck — **(план)** по [docs/02](02_DESIGN_SYSTEM.md) | частично |
-| `:app` | `PotsyApplication` (`@HiltAndroidApp`), `MainActivity` (edge-to-edge, `PotsyTheme` → `PotsyBackground` → текст «POTSY»), `AppCoreModule`, `DemoBindingsModule` (flavor `demo`), `ProdBindingsModule` + `ProdStubs.kt` (flavor `prod`), flavors `demo`/`prod` | каркас |
-| `:feature:pulse`, `core-agent`, `stickers`, `vault`, `ai-hub`, `companion`, `telephony`, `settings` | только `build.gradle.kts` (пустые source-set'ы). Экраны, ViewModel, `SpatialShell` — **(план)**, задачи 0.6 в [docs/11](11_IMPLEMENTATION_PLAN.md) | план |
+| `:core:database` | Room **v2**: 17 `@Entity` (вкл. `scheduled_calls`), 15 DAO (вкл. `scheduledCallDao`), `Converters`, `Fts5Callback`, `FtsIndex`, `PotsyMigrations.MIGRATION_1_2`, схемы `schemas/.../{1,2}.json`, 10 unit + 5 instrumented тестов | готово (дефект миграции `pinned` — см. доклад) |
+| `:core:mock` | `MockContractsModule` (@Binds всех 20 контрактов) + `MockLlmProvider`, `MockEmbeddingProvider`, `MockSttProvider`, `MockTtsProvider`, `MockModelCatalogRepository`, `MockAgentOrchestrator`, `MockMcpClient`, `MockDeviceTools`, `MockVaultRepository`, `MockRagEngine`, `MockAudioPipelineService`, `MockCompanionBleClient`, `MockTelephonyGateway`, `MockFeatureRepositories`/`MockHubRepositories` (7 mock-репозиториев UI), фикстуры (`AiFixtures`, `RecordingStickerFixtures`, `VaultFixtures`, `SystemFixtures`) | готово |
+| `:core:engine-openai` | 11 файлов main: `OpenAiCompatibleClient`, `OpenAiLlmProvider`, `OpenAiEmbeddingProvider`, `OpenAiSttProvider`, `OpenAiTtsProvider`, `NetworkGate` (+`RoomNetworkLogSink` с ротацией `network_log` до `MAX_LOG_ENTRIES = 1000`, `StoreNetworkPolicy`, `BlockedByAirGapException`), `AudioCodecs`, `AudioSources`, `InMemoryAiProviderConfigStore`, `JsonSupport`, `di/EngineOpenAiModule`; 8 файлов в `src/test` (62 `@Test`) | реализовано (E1), подключено к контрактам через `:core:prod-support` (E2) |
+| `:core:prod-support` | 10 файлов main: `ProdSettingsRepository` (DataStore `potsy_prod_settings` + `SafeStorage` для ключей), `ProdAiStore` (`AiProviderConfigStore`), `ProdProviders` (`ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider`/`ProdModelCatalogRepository` — обёртки над OpenAi-движком с явной ошибкой «Провайдер не настроен»), `ProdAiHubRepository`, `ProdAgentRepository` (Room `chat_messages`/`tool_calls`), `ProdAgentOrchestrator` (честный `AgentEvent.Error`, ReAct — E3), `ProdFeatureRepositories` (`ProdPulseRepository`, `ProdStickerRepository`), `ProdVaultRepository`/`ProdRagEngine`/`ProdAudioPipelineService`/`ProdMcpClient`/`ProdDeviceTools`/`ProdCompanionBleClient`/`ProdCompanionRepository` (безопасные in-memory/ошибки, без `NotImplementedError`), `ProdSeed`, `ProdStore`, `ProdMisc`; 5 файлов `src/test` (18 `@Test`) | реализовано (E2, `51ca321`): реальны настройки/AI Hub/провайдеры/история агента; Vault/RAG/аудио/MCP/инструменты/оркестратор — безопасные заглушки до E3–E5 |
+| `:core:designsystem` | тема (`PotsyColors`, `PotsyTypography`, `PotsyDimens`, `PotsyShapes`, `PotsyTheme`), аватар (`PotsyParticleAvatar` + `ParticleBudget`/`AvatarShapes`/`Shader`/`ParticleEngine`), компоненты (`GlassCard`, `NeonReactiveBorder`, `NeonTabRow`, `SpatialDeck`, `MorphingCommandDock`, `HudStatusBar`, `SignalRing`, `AudioWaveform`, `MarkdownLite`, `PotsyBackground`, `PotsyGlyphs`, `PotsyControls`, `PotsyHaptics`) | готово |
+| `:app` | `PotsyApplication` (`@HiltAndroidApp`), `MainActivity` (edge-to-edge, `SpatialShell`), `SpatialShell` (5 пространств + overlay), `DemoShowcase`, `AppCoreModule`; flavor `demo` — `DemoBindingsModule` + `MockContractsModule` (через `demoImplementation`); flavor `prod` — `ProdBindingsModule` (25 `@Provides` + 1 `@Provides @Named("appMode")` в `ProdModeModule`, итого 26, на живые реализации из `:core:prod-support` + `OpenAi*Provider` из `:core:engine-openai`; `ProdStubs.kt` удалён в `51ca321`) + `ProdTelephonyModule` (`PotsyDatabase.build`, `AndroidTelephonyGateway`, `ProductionTelephonyRepository`); манифест `:app`: `INTERNET`, `usesCleartextTraffic="true"` (для локальных OpenAI-compatible серверов; внешний `http://` отклоняется в `ProdAiStore`) | готово (E2; MCP/инструменты/оркестратор — безопасные заглушки) |
+| `:feature:pulse`, `core-agent`, `stickers`, `vault`, `ai-hub`, `companion`, `telephony`, `settings` | 8 модулей с экранами и ViewModel на контрактах (`TelephonyScreen`, `CallLogScreen`, `SecretaryScheduleScreen`, `OutgoingCallPreviewScreen`, `ActiveAiCallScreen`, `VaultScreen`, `VaultGraphScreen`, …); `:feature:telephony` включает `PotsyCallScreeningService`, `PotsyCallForegroundService`, `ScheduledCallWorker`, `SecretaryController`, `SimCallStateMachine`, `AudioRouteController`, `ScreeningRuleEngine`, `ScreeningPolicyStore`, `TelephonyActionReceiver`, `ActiveCallNotificationBuilder`, `TelephonyNotificationManager`, `CallLogDeduper` | готово (K1/K2/K3/K4) |
 
-Проверенные гейты на `25fdd87` (независимое ревью Linus, задача `t_11654887`):
+Проверенные гейты на `74b509a` (независимое ревью Linus, задача `t_ee0e0b0f`; дата среза
+2026-12-22):
 
 - `./gradlew assembleDemoDebug` → `BUILD SUCCESSFUL`, APK
-  `android/app/build/outputs/apk/demo/debug/app-demo-debug.apk` (18 591 197 Б);
-  `assembleProdDebug` — зелёный (заглушки компилируются).
-- `./gradlew testDemoDebugUnitTest` → **70** unit-тестов, 0 падений: `:core:model` 12,
-  `:core:common` 6, `:core:security` 2, `:core:database` 10 (`DatabaseTest` 7 + `JdbcFts5Test` 3),
-  `:core:mock` 40 (`AgentOrchestratorTest` 13, `DeviceLinkTest` 11, `MockProvidersTest` 2,
-  `RepositoriesTest` 14).
+  `android/app/build/outputs/apk/demo/debug/app-demo-debug.apk` (19 871 879 Б);
+  `assembleProdDebug` → `BUILD SUCCESSFUL`, `app-prod-debug.apk` (20 208 525 Б).
+- `./gradlew testDemoDebugUnitTest` → **258** unit-тестов, 0 падений (`git grep -c @Test` на HEAD
+  даёт 258; по модулям: `:core:engine-openai` 62, `:feature:telephony` 47, `:core:mock` 42,
+  `:core:designsystem` 42, `:core:model` 12, `:core:database` 10, `:core:common` 6,
+  `:core:security` 2, feature-модули 5+4+8+5+4+4+5).
 - `./gradlew :core:database:connectedDebugAndroidTest` на AVD `pots_test` (API 34) →
-  **4/4**: `FtsIndexInstrumentedTest` (3) + `Migration1To2Test` (1).
-- Demo-APK ставится и стартует на эмуляторе без крэшей (topResumedActivity `MainActivity`).
+  **5/5**: `FtsIndexInstrumentedTest` (3) + `Migration1To2Test` (2).
+- Demo-APK ставится и стартует на эмуляторе; экраны 5 пространств и overlay проверены
+  скриншотами ревью (K3 — `5f32897`, K4 — `74b509a`).
+
+Проверено на `51ca321` (E2, сверка D2, 2026-12-22):
+
+- `git grep -c @Test` → **276**; XML-результаты `testDemoDebugUnitTest`: 276 tests / 0 fail /
+  0 err / 0 skip (16 модулей, +18 в `:core:prod-support`: `ProdAiHubRepositoryTest` 9,
+  `ProdSettingsRepositoryTest` 5, `ProdAgentRepositoryTest` 2, `ProdSafetyTest` 2).
+- `./gradlew --offline assembleProdDebug testDemoDebugUnitTest` → `BUILD SUCCESSFUL` (задачи
+  up-to-date после сборки E2); APK: `app-demo-debug.apk` 20 252 585 Б (17:06),
+  `app-prod-debug.apk` 20 966 482 Б (16:59).
+- `:core:database:connectedDebugAndroidTest` на `51ca321` не перезапускался (код БД между
+  `74b509a` и `51ca321` не менялся: только `ToolCallDao.clear`/`NetworkLogDao.pruneTo`, оба
+  покрыты unit-тестами; миграция та же).
 
 Важные факты реализации, которые нельзя «потерять» при доработке:
 
@@ -77,50 +96,70 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 2. **`apiKey` — `String`** в `OpenAiProvider`/`LlmProviderConfig`; в `model_configs`,
    `mcp_servers` и `network_log` секретов быть не должно: ключи живут только в `SafeStorage`
    (шифрованный DataStore поверх Android Keystore).
-3. **`prod`-flavor** связывает каждый контракт с классом из `ProdStubs.kt`, который кидает
-   `NotImplementedError("подключить движок: ...")`. Это ваша точка замены: реализовали движок —
-   убрали соответствующий `Prod*`-стаб и подключили реальный `@Binds`.
+3. **`prod`-flavor** после E2 (`51ca321`) связывает контракты с живыми реализациями:
+   `:core:engine-openai` (E1) даёт `OpenAi*Provider`/`NetworkGate`, `:core:prod-support` (E2)
+   — `ProdSettingsRepository`, `ProdAiStore` (`AiProviderConfigStore`), обёртки
+   `ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` (явная
+   ошибка «Провайдер не настроен» при пустом `baseUrl`), `ProdAiHubRepository`,
+   `ProdAgentRepository` (Room `chat_messages`/`tool_calls`), `ProdPulseRepository`,
+   `ProdStickerRepository` и безопасные заглушки без `NotImplementedError`
+   (`ProdVaultRepository`, `ProdRagEngine`, `ProdAudioPipelineService`, `ProdAgentOrchestrator`,
+   `ProdMcpClient`, `ProdDeviceTools`, `ProdCompanionBleClient`, `ProdCompanionRepository` —
+   реальные Vault/RAG/аудио/оркестратор/MCP/инструменты/BLE-стек впереди, E3–E5); телефония
+   Режима B — `ProdTelephonyModule` (`AndroidTelephonyGateway`/`ProductionTelephonyRepository`).
+   `ProdStubs.kt` удалён. В `prod`-манифесте добавлены `INTERNET` и `usesCleartextTraffic`
+   (только для локальных OpenAI-compatible серверов; внешний `http://` отклоняется в `ProdAiStore`).
 4. **`DemoBindingsModule` не подключает `MockContractsModule` вручную** — модуль `:core:mock`
    попадает в `demo` через `add("demoImplementation", project(":core:mock"))` и Hilt находит
    `MockContractsModule` (`@InstallIn(SingletonComponent::class)`) на classpath. В `prod`
    `:core:mock` отсутствует, поэтому дубликатов привязок нет.
-5. **`MainActivity` пока показывает заглушку-текст** — это ожидаемо для этапа K1; экран
-   заменяется в задаче 0.6 (`SpatialShell`).
-6. **Версия БД — 1**, а `MIGRATION_1_2` уже зарегистрирована в билдере как шаблон и проверена
-   `Migration1To2Test` (миграция вызывается тестом напрямую, `VERSION` ещё не поднимали).
+5. **Точка входа UI** — `PotsyApplication` → `MainActivity` → `SpatialShell(repos)` с
+   `PotsyRepositories`; состояние навигации (`PotsySpace`, overlay) — `rememberSaveable` в
+   `SpatialShell`, overlay-экраны (`Digest`, `Recording`, `Graph`, `OutgoingPreview`,
+   `ActiveCall`) — `sealed interface ShellOverlay`.
+6. **Версия БД — 2** (`PotsyDatabase.VERSION = 2`), `MIGRATION_1_2` добавляет `pinned` +
+   `scheduled_calls`. Внимание: `pinned` нет в `RecordingSessionEntity` и в `2.json` — см.
+   дефект D-1 в [`reviews/DOCS_ALIGNMENT.md`](reviews/DOCS_ALIGNMENT.md).
+7. **Уникальные правила владельца** (docs/09): ноль реальных генераций через API в
+   разработке/тестах; секреты — только `SafeStorage`; `allowBackup=false`; звонки и изменяющие
+   действия — с подтверждением.
 
-### 2.2. Прошивка: `firmware/` (коммит `878ca24`, отчёт `t_d32304dc`)
+### 2.2. Прошивка: `firmware/` (коммиты `572d30e`/`878ca24`, rework `4a9112d`)
 
 - Ядро Potsy Link (без платформы): `firmware/sdk/firmware/core/include/hg/potsy_link.hpp`,
   `core/src/potsy_link.cpp` — фрейминг `[len:u16le][payload]` (CTRL ≤ 512 Б, JSON ≤ 2048 Б,
-  нарезка по `MTU-3`, MTU 247), все опкоды CTRL, JSON-схемы `UI_STATE`/`CHAT_STREAM`/
-  `STICKER_ALERT`/`OTA_CTRL`, `GestureDetector` (CLICK/DOUBLE/LONG/HOLD), `device_id_from_mac`,
-  `make_pair_code`.
+  нарезка по `MTU-3`, MTU 247), все опкоды CTRL (01/02/10/11/20/21/30/31/32/40/7F), JSON-схемы
+  `UI_STATE`/`CHAT_STREAM`/`STICKER_ALERT`/`OTA_CTRL`, `GestureDetector` (CLICK/DOUBLE/LONG/HOLD),
+  `device_id_from_mac`, `make_pair_code`.
 - Приложение: `core/include/hg/potsy_app.hpp`, `core/src/potsy_app.cpp` — экраны
-  Idle/Agent/Stickers/Call/Menu, кнопочная таблица, привязка, чат/стикер/звонок/OTA, офлайн-демо.
+  Idle/Agent/Stickers/Call/Menu, кнопочная таблица, привязка, чат/стикер/звонок/OTA, офлайн-демо;
+  OTA — `info`/`info_result`/`reboot`, `begin` → `ota_not_supported`.
 - ESP32-порт: `esp32/main/port_potsy_ble.{hpp,cpp}` (NimBLE central, LE SC passkey-entry only,
   bond в NVS), `esp32/main/potsy_main.inc`, `esp32/main/main.cpp`, `esp32/main/board.cpp`
   (раскладка кнопок TALK=GPIO0, UP=GPIO40 кубик / GPIO10 zhengchen, DOWN=GPIO39),
   `esp32/boards/xiaozhi-cube-154/sdkconfig.defaults`, `esp32/boards/zhengchen-154/sdkconfig.defaults`.
-- Host-тесты: `firmware/sdk/firmware/tests/test_potsy_link.cpp` — `hg_potsy_tests` (19/19,
-  зарегистрирован в `firmware/sdk/firmware/CMakeLists.txt`), те же кейсы входят в `hg_core_tests`
-  (828 проверок), `hg_copots_tests` — 68; `ctest` — 7/7.
-- Сборки `pio run -e xiaozhi-cube-154` и `-e zhengchen-154` — `SUCCESS`; юнит-бины 852 144 Б и
-  855 856 Б в слоте `ota_0 0x1f0000` (2 031 616 Б); RAM 10.7% / 10.8%, Flash 41.9% / 42.1%.
-  Merged-образы и суммы:
-  `release/firmware/potsy-xiaozhi-cube-154-merged.bin` (983 216 Б, sha256
-  `d56f3965…1ee1e`), `release/firmware/potsy-zhengchen-154-merged.bin` (986 928 Б, sha256
-  `960c1d0b…367fa`), `release/firmware/SHA256SUMS.firmware`.
+- Host-тесты (проверено на хосте 2026-12-22): `ctest` **7/7**; `hg_potsy_tests` — **27/27**
+  (`firmware/sdk/firmware/tests/test_potsy_link.cpp`), `hg_core_tests` — **836**, `hg_copots_tests`
+  — 68.
+- Сборки `pio run -e xiaozhi-cube-154` / `-e zhengchen-154` — `SUCCESS`; юнит-бины
+  `.pio/build/<env>/firmware.bin`: 941 744 Б / 945 344 Б (46.4% / 46.5% слота `ota_0`
+  `0x1f0000`, 2 031 616 Б). Merged-образы и суммы:
+  `release/firmware/potsy-xiaozhi-cube-154-merged.bin` (1 072 816 Б, sha256
+  `9bf184cd…52a58`), `release/firmware/potsy-zhengchen-154-merged.bin` (1 076 416 Б, sha256
+  `6c6be39a…8df877`), `release/firmware/SHA256SUMS.firmware` (`sha256sum -c` — OK).
 - **На железе не проверялось**: платы не прошивались (AGENTS.md §9 — только с разрешения
-  владельца), живая BLE-связка с телефоном не проверялась (на стороне Android ещё нет
-  `CompanionBleClient`-реализации).
+  владельца), живая BLE-связка с телефоном не проверялась (на стороне Android
+  `ProdCompanionBleClient` в E2 — безопасная in-memory модель с демо-устройством, реальный
+  GATT-стек — E5).
 
 ### 2.3. Документация `docs/`
 
 Есть: `ORIGINAL_BRIEF.md`, `USER_ADDENDUM.md`, `01_ARCHITECTURE.md`, `02_DESIGN_SYSTEM.md`,
-`08_ESP32_S3_BLE_SPEC.md`, `11_IMPLEMENTATION_PLAN.md` и этот пакет — `00`, `03`–`07`, `09`, `10`.
+`08_ESP32_S3_BLE_SPEC.md`, `11_IMPLEMENTATION_PLAN.md`, `STATUS.md` и этот пакет — `00`,
+`03`–`07`, `09`, `10`, плюс отчёты `reviews/` (`DOCS_ALIGNMENT.md` и др.).
 Несоответствие кода и docs проверяется на ревью (grep имён классов/путей/таблиц/UUID); при
-расхождении правится docs (или код, если ошибка в коде).
+расхождении правится docs (или код, если ошибка в коде). Последняя сверка —
+[`docs/reviews/DOCS_ALIGNMENT.md`](reviews/DOCS_ALIGNMENT.md) (задача D2).
 
 ## 3. Карта репозитория
 
@@ -130,19 +169,21 @@ Potsy-Project/
 ├── README.md
 ├── docs/                         # 00..11 + ORIGINAL_BRIEF + USER_ADDENDUM
 ├── android/
-│   ├── settings.gradle.kts       # 16 модулей
+│   ├── settings.gradle.kts       # 18 модулей (`:app` + 9 core + 8 feature; вкл. :core:prod-support — E2)
 │   ├── gradle/libs.versions.toml # version catalog (AGP 9.1.1, Kotlin 2.2.10, Room 2.8.5, ...)
-│   ├── app/                      # PotsyApplication, MainActivity, DI, flavors demo/prod
+│   ├── app/                      # PotsyApplication, MainActivity, SpatialShell, DemoShowcase, DI, flavors demo/prod
 │   │   └── src/{main,demo,prod}/java/com/potslab/potsy/...
 │   ├── core/
 │   │   ├── model/                # чистые data-классы и enum'ы (JVM)
 │   │   ├── common/               # AppResult, AudioLevelBus, SecretPatterns, ...
-│   │   ├── contracts/            # все интерфейсы для prod-реализаций
-│   │   ├── designsystem/         # пока только theme/ (остальное — план, docs/02)
+│   │   ├── contracts/            # 7 файлов: все интерфейсы для prod-реализаций
+│   │   ├── designsystem/         # theme/, avatar/, components/ (docs/02)
+│   │   ├── engine-openai/        # E1: OpenAI-compatible клиент, провайдеры, NetworkGate, audio codecs
+│   │   ├── prod-support/         # E2: prod-настройки/AI Hub на DataStore+SafeStorage, обёртки провайдеров, Room-история агента
 │   │   ├── security/             # Keystore, SafeStorage, SecretRedactor, ConfigExporter
-│   │   ├── database/             # Room + FTS5; schemas/<db>/1.json; androidTest/
+│   │   ├── database/             # Room v2 + FTS5; schemas/<db>/{1,2}.json; androidTest/
 │   │   └── mock/                 # mock-реализации всех контрактов + фикстуры + тесты
-│   └── feature/                  # 8 модулей: пока только build.gradle.kts (план 0.6)
+│   └── feature/                  # 8 модулей: экраны + ViewModel (+ telephony-сервисы K4)
 ├── firmware/
 │   ├── README.md                 # сборка/прошивка/тесты Potsy Link v1
 │   ├── NOTICE.md, LICENSE        # GPL-3.0-or-later (форк CoPots/HerPots), не удалять
@@ -167,8 +208,8 @@ Android (хост al: JDK 17 `/usr/lib/jvm/default`, Android SDK `/home/al/Andro
 ```bash
 cd android
 ./gradlew assembleDemoDebug            # APK: app/build/outputs/apk/demo/debug/app-demo-debug.apk
-./gradlew assembleProdDebug            # prod-заглушки компилируются
-./gradlew testDemoDebugUnitTest        # 70 unit-тестов (JVM/Robolectric)
+./gradlew assembleProdDebug            # prod: живые провайдеры/AI Hub/настройки (prod-support) + AndroidTelephonyGateway
+./gradlew testDemoDebugUnitTest        # 276 unit-тестов (JVM/Robolectric) на 51ca321
 ./gradlew :core:database:connectedDebugAndroidTest   # нужен эмулятор/устройство (AVD pots_test, API 34)
 adb install -r app/build/outputs/apk/demo/debug/app-demo-debug.apk
 ```
@@ -192,7 +233,7 @@ Host-тесты ядра прошивки (без платы):
 cd firmware/sdk/firmware
 cmake -S . -B build/host -DCMAKE_BUILD_TYPE=Release
 cmake --build build/host -j8
-ctest --test-dir build/host --output-on-failure   # ctest 7/7 в прошлом прогоне
+ctest --test-dir build/host --output-on-failure   # ctest 7/7 (проверено 2026-12-22)
 ```
 
 Критерии успеха — в `AGENTS.md` (раздел «Команды проверки (гейты)») и
@@ -202,49 +243,56 @@ ctest --test-dir build/host --output-on-failure   # ctest 7/7 в прошлом 
 
 ## 5. Что должен сделать второй (backend) агент
 
-Задача второго агента — заменить `Prod*`-заглушки рабочими реализациями контрактов
+Статус на `51ca321` (E2): настройки/AI Hub/провайдеры/история агента в `prod` реальные
+(`:core:prod-support` + `:core:engine-openai`), телефония Режима B — реальная
+(`AndroidTelephonyGateway`/`ProductionTelephonyRepository`). Vault/RAG/аудио/оркестратор/MCP/
+инструменты/компаньон в `prod` — безопасные заглушки (без `NotImplementedError`), т.е. это
+следующие задачи (E3–E5). Остальное — по таблице.
+
+Задача второго агента — заменить заглушки `Prod*` рабочими реализациями контрактов
 `:core:contracts` (и, где нужно, добавить production-репозитории UI), **не меняя контракты и
 не импортируя SDK в `feature/*`/`:app`** (AGENTS.md §1). UI-модули и компоненты дизайн-системы
-пишутся параллельно первым агентом (задачи 0.5–0.7 в docs/11); до их появления `feature/*`
-пусты, а `MainActivity` — заглушка.
+написаны первым агентом (K2/K3/K4).
 
-| Контракт (`:core:contracts`) | Prod-стаб сейчас | Что нужно реализовать | Спека |
+| Контракт (`:core:contracts`) | Prod-реализация на `51ca321` | Что осталось реализовать | Спека |
 |---|---|---|---|
-| `LlmProvider` | `ProdLlmProvider` | OpenAI-compatible SSE + tool calling; LiteRT-LM (`.litertlm`, NPU→GPU→CPU) | [04](04_AI_PROVIDERS_AND_MODELS.md) |
-| `EmbeddingProvider` | `ProdEmbeddingProvider` | локальные эмбеддинги / `/v1/embeddings` | [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
-| `SttProvider` | `ProdSttProvider` | GigaAM-v4 через `sherpa-onnx` (CTC/RNN-T int8, VAD, диаризация, «Мой голос»), cloud `/v1/audio/transcriptions` | [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
-| `TtsProvider` | `ProdTtsProvider` | Piper через `sherpa-onnx` (голоса, preview, мультиспикер), cloud `/v1/audio/speech` | [04](04_AI_PROVIDERS_AND_MODELS.md) |
-| `ModelCatalogRepository` | `ProdModelCatalogRepository` | каталоги HF `litert-community`, GigaAM, Piper; загрузка с Range+SHA-256, прогресс/пауза/удаление, SAF-импорт | [04](04_AI_PROVIDERS_AND_MODELS.md) |
-| `AgentOrchestrator` | `ProdAgentOrchestrator` | ReAct/Function Calling цикл, права, подтверждения, артефакты, звонок-предпросмотр, стикер-предложения | [06](06_AGENT_TOOLS_AND_MCP.md) |
-| `DeviceTools` | `ProdDeviceTools` | 11 встроенных инструментов (Vault/Transcripts/Calendar/Contacts/Tasks/Telephony/Web/Companion/Artifacts) + матрица `PermissionLevel` | [06](06_AGENT_TOOLS_AND_MCP.md) |
-| `McpClient` | `ProdMcpClient` | Streamable HTTP / SSE клиент, `tools/list`, `tools/call`; опц. локальный MCP-сервер на 127.0.0.1:8765 | [06](06_AGENT_TOOLS_AND_MCP.md) |
-| `VaultRepository` | `ProdVaultRepository` | SAF-дерево, чтение/запись MD + frontmatter, `[[wikilinks]]`, граф, синхронизация/конфликты | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
-| `RagEngine` | `ProdRagEngine` | индексация Vault в FTS5 + `embeddings`, гибридный поиск BM25+vector+RRF | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md), [03](03_DATABASE_AND_MIGRATIONS.md) |
-| `AudioPipelineService` | `ProdAudioPipelineService` | `ForegroundService` (`microphone|connectedDevice`), Opus ring buffer, VAD, склейка сессий, сохранение в Vault | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
-| `CompanionBleClient` | `ProdCompanionBleClient` | GATT server (peripheral) Potsy Link v1: реклама `Potsy`, 7 характеристик, bond SC passkey, фрейминг `BleFrameCodec`, аудио Opus 60 мс, `UI_STATE`/`CHAT_STREAM`/`STICKER_ALERT`/`CALL_STATE`/`OTA_CTRL` | [08](08_ESP32_S3_BLE_SPEC.md) |
-| `TelephonyGateway` | `ProdTelephonyGateway` | Режим A (SIP/VoIP full-duplex), Режим B (CallScreeningService + Assisted Dialer), секретарь, расписание (`ScheduledCallWorker`), handsfree ESP32, плагин-хук Режим C | [07](07_TELEPHONY_SPEC.md) |
-| `PulseRepository`, `StickerRepository`, `AgentRepository`, `AiHubRepository`, `CompanionRepository`, `TelephonyRepository`, `SettingsRepository` | `Prod*Repository` | production-репозитории поверх Room/DataStore/контрактов; UI-модели без изменений контрактов | [03](03_DATABASE_AND_MIGRATIONS.md), [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
+| `LlmProvider` | `ProdLlmProvider` (обёртка над `OpenAiLlmProvider`, конфиг из `ProdAiStore`) | LiteRT-LM (`.litertlm`, NPU→GPU→CPU) и маршрутизация профилей; облачный OpenAI-путь готов (E1/E2) | [04](04_AI_PROVIDERS_AND_MODELS.md) |
+| `EmbeddingProvider` | `ProdEmbeddingProvider` (обёртка `OpenAiEmbeddingProvider`) | локальные эмбеддинги (ONNX) | [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
+| `SttProvider` | `ProdSttProvider` (обёртка `OpenAiSttProvider`) | GigaAM-v4 через `sherpa-onnx` (CTC/RNN-T int8, VAD, диаризация, «Мой голос») | [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
+| `TtsProvider` | `ProdTtsProvider` (обёртка `OpenAiTtsProvider`) | Piper через `sherpa-onnx` (голоса, preview, мультиспикер) | [04](04_AI_PROVIDERS_AND_MODELS.md) |
+| `ModelCatalogRepository` | `ProdModelCatalogRepository` (OpenAI `/v1/models` через `LlmProvider`; остальные каталоги — seed) | каталоги HF `litert-community`, GigaAM, Piper; загрузка с Range+SHA-256, прогресс/пауза/удаление, SAF-импорт | [04](04_AI_PROVIDERS_AND_MODELS.md) |
+| `AgentOrchestrator` | `ProdAgentOrchestrator` (честный `AgentEvent.Error`, ReAct — E3) | ReAct/Function Calling цикл, права, подтверждения, артефакты, звонок-предпросмотр, стикер-предложения | [06](06_AGENT_TOOLS_AND_MCP.md) |
+| `DeviceTools` | `ProdDeviceTools` (определения из seed, выполнение — E3) | 11 встроенных инструментов (Vault/Transcripts/Calendar/Contacts/Tasks/Telephony/Web/Companion/Artifacts) + матрица `PermissionLevel` | [06](06_AGENT_TOOLS_AND_MCP.md) |
+| `McpClient` | `ProdMcpClient` (явные ошибки, реальный клиент — вне E2) | Streamable HTTP / SSE клиент, `tools/list`, `tools/call`; опц. локальный MCP-сервер на 127.0.0.1:8765 | [06](06_AGENT_TOOLS_AND_MCP.md) |
+| `VaultRepository` | `ProdVaultRepository` (демо-заметки в памяти, SAF — вне E2) | SAF-дерево, чтение/запись MD + frontmatter, `[[wikilinks]]`, граф, синхронизация/конфликты | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
+| `RagEngine` | `ProdRagEngine` (пустой индекс/поиск без падений) | индексация Vault в FTS5 + `embeddings`, гибридный поиск BM25+vector+RRF | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md), [03](03_DATABASE_AND_MIGRATIONS.md) |
+| `AudioPipelineService` | `ProdAudioPipelineService` (поток событий сообщает, что пайплайн — E4) | `ForegroundService` (`microphone|connectedDevice`), Opus ring buffer, VAD, склейка сессий, сохранение в Vault | [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
+| `CompanionBleClient` | `ProdCompanionBleClient` (безопасная in-memory модель с демо-устройством, GATT-стек — E5) | GATT server (peripheral) Potsy Link v1: реклама `Potsy`, 7 характеристик, bond SC passkey, фрейминг `BleFrameCodec`, аудио Opus 60 мс, `UI_STATE`/`CHAT_STREAM`/`STICKER_ALERT`/`CALL_STATE`/`OTA_CTRL` | [08](08_ESP32_S3_BLE_SPEC.md) |
+| `TelephonyGateway` | `ProdTelephonyModule` → `AndroidTelephonyGateway` (Режим B) | Режим A (SIP/VoIP full-duplex, `SipCallEngine`), секретарь end-to-end, handsfree ESP32, плагин-хук Режим C; Режим B (CallScreening, журнал, WorkManager-расписание, `ScheduledCallWorker`) уже реализован | [07](07_TELEPHONY_SPEC.md) |
+| `PulseRepository`, `StickerRepository`, `AgentRepository`, `AiHubRepository`, `CompanionRepository`, `TelephonyRepository`, `SettingsRepository` | `Prod*Repository` в `:core:prod-support`: `Settings`, `AiHub`, `Agent` (Room), `Pulse`/`Sticker` (демо-в-памяти) — живые; `Companion`/`Telephony` — реальные/обёртки (`ProductionTelephonyRepository`, `ProdCompanionRepository`) | персистентность Pulse/Sticker на реальных данных (после E4), остальное — по месту | [03](03_DATABASE_AND_MIGRATIONS.md), [04](04_AI_PROVIDERS_AND_MODELS.md), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) |
 
-Дополнительно (системные точки и сервисы, которых сейчас нет в манифесте — там только
-`MainActivity`; в `app/src/main/AndroidManifest.xml` объявлены `allowBackup="false"`, Hilt,
-edge-to-edge):
+Дополнительно (системные точки): манифест `:app` содержит `MainActivity`, `INTERNET` и
+`usesCleartextTraffic="true"` (`app/src/main/AndroidManifest.xml`, `allowBackup="false"`);
+манифест `:feature:telephony`
+уже объявляет `PotsyCallScreeningService`, `PotsyCallForegroundService` (`microphone`) и
+`TelephonyActionReceiver` с набором разрешений (docs/07 §11). Остальные точки — **план**:
 `PotsyAudioService` (`ForegroundService`, `microphone`/`connectedDevice`),
-`PotsyCallScreeningService` (`CallScreeningService`, роль `ROLE_CALL_SCREENING`),
-`ScheduledCallWorker`/`VaultIndexWorker`/`AudioCleanupWorker` (WorkManager),
-`PotsyBleServerService` (GATT server + foreground `connectedDevice`), BroadcastReceiver'ы
-телефонии, `PotsyNotificationChannels`. Точные имена/пакеты — предложение, зафиксировано в
-[07](07_TELEPHONY_SPEC.md) и [10](10_BACKEND_AGENT_TASKLIST.md); менять контракты `:core:contracts`
-под них не требуется.
+`VaultIndexWorker`/`AudioCleanupWorker` (WorkManager),
+`PotsyBleServerService` (GATT server + foreground `connectedDevice`),
+`PotsyNotificationChannels` (общий набор каналов). Точные имена/пакеты — предложение,
+зафиксировано в [07](07_TELEPHONY_SPEC.md) и [10](10_BACKEND_AGENT_TASKLIST.md); менять
+контракты `:core:contracts` под них не требуется.
 
 Порядок внедрения движка (правило DI из docs/01 §6):
-1. Новый модуль-движок, например `:core:engine-openai`, `:core:engine-litert`,
+1. Новый модуль-движок (пример уже есть: `:core:engine-openai`), например `:core:engine-litert`,
    `:core:engine-sherpa`, `:core:telephony-sip` — зависит от `:core:contracts`, `:core:model`,
    `:core:common`, `:core:security`, `:core:database`; SDK-зависимости добавляются только в
    `android/gradle/libs.versions.toml` (AGENTS.md §5) и подключаются как
    `prodImplementation(project(":core:engine-..."))` в `android/app/build.gradle.kts`.
 2. Реализация контракта в модуле (класс `@Inject constructor(...)`).
-3. В `app/src/prod/.../ProdBindingsModule.kt` заменить `@Binds` с `Prod*` на реальный класс;
-   удалить соответствующий стаб из `ProdStubs.kt`.
+3. В `app/src/prod/.../ProdBindingsModule.kt` заменить `@Provides` заглушки `Prod*` на
+   реальный класс/модуль-движок (как сделано в E2 для `:core:prod-support`: `@Provides` в
+   `ProdBindingsModule` → фабрика в `di/` модуля-движка).
 4. `./gradlew assembleProdDebug testDemoDebugUnitTest` остаются зелёными; demo-поведение не
    меняется (mock-модуль не трогается, если меняется контракт — сначала обновите mock).
 
@@ -258,12 +306,14 @@ edge-to-edge):
 чеклист для контроля.
 
 **MVP (M1a, «локальное ядро работает на устройстве»)**
-- [ ] `:core:designsystem` компоненты + `PotsyParticleAvatar` (7 состояний, аудио-реактивность) и
-      `SpatialShell` с 5 пространствами присутствуют в коде (задачи 0.5–0.6, первый агент) —
-      *зависимость для приёмки UI, не для запуска движков*.
-- [ ] OpenAI-compatible адаптер: `/v1/models`, `/v1/chat/completions` SSE + tool calling,
-      `/v1/embeddings`, `/v1/audio/transcriptions`, `/v1/audio/speech`; ключи — в `SafeStorage`;
-      `ConfigExporter` round-trip без ключей.
+- [x] `:core:designsystem` компоненты + `PotsyParticleAvatar` (7 состояний, аудио-реактивность) и
+      `SpatialShell` с 5 пространствами присутствуют в коде (задачи 0.5–0.6, коммиты K2/K3).
+- [x] OpenAI-compatible адаптер: `/v1/models`, `/v1/chat/completions` SSE + tool calling,
+      `/v1/embeddings`, `/v1/audio/transcriptions`, `/v1/audio/speech` — реализовано в
+      `:core:engine-openai` (E1, 62 unit-теста) и подключено к контрактам через
+      `:core:prod-support` (E2, `51ca321`); ключи — в `SafeStorage` (DataStore), `ConfigExporter`
+      round-trip без ключей (2 теста `:core:security`). Живые вызовы провайдеров агентами не
+      выполняются (правило владельца).
 - [ ] LiteRT-LM: каталог HF `litert-community`, загрузка с Range+SHA-256, SAF-импорт, бэкенд
       Auto NPU→GPU→CPU, RAM-гейт, бенчмарк TTFT/tok/s.
 - [ ] GigaAM-v4 через `sherpa-onnx` (CTC int8 + RNN-T int8), VAD, диаризация по маршруту +
@@ -280,15 +330,20 @@ edge-to-edge):
       `:core:database:connectedDebugAndroidTest`, `pio run` ×2, `ctest`.
 
 **v1 (M1b, «полный продукт v1»)**
-- [ ] `Prod*Repository` для всех 7 UI-репозиториев (история чата/трейсы/артефакты, стикеры,
-      дайджест, AI Hub настройки, компаньон, телефония, настройки/приватность).
+- [x] `Prod*Repository` для 7 UI-репозиториев (история чата/трейсы/артефакты, стикеры,
+      дайджест, AI Hub настройки, компаньон, телефония, настройки/приватность): E2 —
+      `ProdSettingsRepository`, `ProdAiHubRepository`, `ProdAgentRepository` (Room), обёртки
+      `ProdPulseRepository`/`ProdStickerRepository`/`ProdCompanionRepository`, плюс
+      `ProductionTelephonyRepository`; персистентность Pulse/Sticker — с E4.
 - [ ] Стикеры: извлечение строгими JSON-схемами, accept → CalendarContract/Tasks/Vault-заметка,
       уведомление на ESP32 (`STICKER_ALERT`), «Итоги дня», обещания.
 - [ ] Телефония Режим A (SIP-мост, полный дуплекс, исходящий звонок агента, транскрипт с
       диаризацией), Режим B (`CallScreeningService`, «Занят» → секретарь, Assisted Dialer),
       `ScheduledCallWorker`, handsfree через ESP32, уведомления с действиями.
 - [ ] MCP-клиент (Streamable HTTP/SSE) + локальный MCP-сервер (127.0.0.1:8765).
-- [ ] Air-Gap: перехватчик сети, `network_log` с `blockedByAirGap`, UI-индикатор.
+- [ ] Air-Gap: `NetworkGate` + `network_log` с `blockedByAirGap` (ротация до 1000 записей) —
+      сделано в E1/E2 для OpenAI-клиента; остальным клиентам (MCP, HF, веб-поиск) — предстоит;
+      UI-индикатор — по готовности.
 - [ ] SQLCipher для `potsy.db` (миграция существующей БД, см. docs/03), автоудаление аудио
       (`AudioCleanupWorker`), бэкап/экспорт.
 
@@ -302,21 +357,21 @@ edge-to-edge):
 
 1. Прочитайте `AGENTS.md` (правила и гейты) и [docs/01](01_ARCHITECTURE.md) (§3.3 контракты,
    §6 DI mock→prod).
-2. Возьмите верхнюю незавершённую задачу из [docs/10](10_BACKEND_AGENT_TASKLIST.md) (MVP-1 —
-   фонд сети и OpenAI-compatible адаптер; MVP-2 — LiteRT; MVP-3 — `sherpa-onnx` STT/TTS;
-   MVP-4 — Vault/RAG; MVP-5 — аудио-сервис; MVP-6 — оркестратор/инструменты; MVP-7 — BLE;
-   MVP-8 — телефония).
+2. Возьмите верхнюю незавершённую задачу из [docs/10](10_BACKEND_AGENT_TASKLIST.md) (E1 —
+   `:core:engine-openai` и E2 — `:core:prod-support` сделаны; далее MVP-2 — LiteRT; MVP-3 —
+   `sherpa-onnx` STT/TTS; MVP-4 — Vault/RAG; MVP-5 — аудио-сервис; MVP-6 — оркестратор/инструменты;
+   MVP-7 — BLE; MVP-8 — телефония, Режим B реализован).
 3. Проверьте на текущем коде, что контракт вам подходит; если нужны поля — добавляйте их в
    `:core:model` с дефолтами и (при персистентности) миграцию БД по [docs/03](03_DATABASE_AND_MIGRATIONS.md).
 4. Создайте модуль-движок и реализуйте контракт; протестируйте без реальной сети
    (MockWebServer/фейковые адаптеры/локальные файлы) — платные генерации запрещены.
-5. Подключите в `ProdBindingsModule`, удалите стаб, прогоните `assembleProdDebug`,
+5. Подключите в `ProdBindingsModule`, прогоните `assembleProdDebug`,
    `assembleDemoDebug`, `testDemoDebugUnitTest`.
 6. Отчёт: статус, изменённые/добавленные файлы, вывод гейтов (с числами), открытые вопросы.
    Артефакты/коммиты — локально; пушить без указания владельца не нужно.
 
-Точка входа в текущий UI-код (когда его допишет первый агент): `PotsyApplication` →
-`MainActivity` → `SpatialShell` (план) с `PotsySpace` (PULSE, CORE, STICKERS, VAULT, LINK).
+Точка входа в UI-код: `PotsyApplication` → `MainActivity` → `SpatialShell(repos)` с `PotsySpace`
+(PULSE, CORE, STICKERS, VAULT, LINK).
 Состояние экранов — только через репозитории из `:core:contracts` и `:core:model`;
 переключение `demo`/`prod` — через flavor `mode` (`./gradlew assembleDemoDebug` vs
 `assembleProdDebug`), локальный `appMode` доступен через `@Named("appMode")`.

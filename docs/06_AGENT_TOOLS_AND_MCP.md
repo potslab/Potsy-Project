@@ -4,7 +4,10 @@
 (`android/core/contracts/.../AgentContracts.kt`, `android/core/model/.../Privacy.kt`,
 `Agent.kt`), mock-эталон — `android/core/mock/.../agent/MockAgentOrchestrator.kt`,
 `MockMcpAndTools.kt`, фикстуры `SystemFixtures.toolDefinitions`, `mcpServers`, `mcpTools`,
-`mcpStatuses`, `defaultPermissions`. Реализация оркестратора, `DeviceTools` и MCP — **(план)**.
+`mcpStatuses`, `defaultPermissions`. На `51ca321` в `prod`-flavor оркестратор, `DeviceTools` и
+MCP — безопасные заглушки из `:core:prod-support` (`ProdAgentOrchestrator` — честный
+`AgentEvent.Error`, `ProdDeviceTools` — определения из seed без выполнения, `ProdMcpClient` —
+явные ошибки), то есть всё ниже — **(план)**.
 Смежные документы: [04](04_AI_PROVIDERS_AND_MODELS.md) (LLM/Function Calling), [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md)
 (RAG/стикеры), [07](07_TELEPHONY_SPEC.md) (звонки), [08](08_ESP32_S3_BLE_SPEC.md) (компаньон),
 [09](09_SECURITY_PRIVACY_AND_TESTING.md) (Air-Gap/секреты/тесты).
@@ -72,10 +75,11 @@ interface McpClient {                                 // внешний MCP
 
 Целевой класс: `DefaultAgentOrchestrator` (модуль `:core:agent` или `:core:engine-agent`),
 Hilt-биндинг в `ProdBindingsModule` вместо `MockAgentOrchestrator`. Зависимости:
-`LlmProvider` (main/background конфиги), `DeviceTools`, `McpClient`, `McpServerRepository`,
-`RagEngine`/`VaultRepository`, `SettingsRepository`, `TelephonyGateway`,
-`CompanionBleClient`/`DeviceLinkRepository`, `StickerRepository`, `ClockProvider`,
-`NetworkLogRepository` (Air-Gap).
+`LlmProvider` (main/background конфиги), `DeviceTools`, `McpClient`, `StickerRepository`,
+`TelephonyGateway`, `CompanionBleClient`, `ClockProvider`,
+`RagEngine`/`VaultRepository`, `SettingsRepository`; имена-цель без контракта сейчас
+(добавить в `:core:contracts` перед реализацией): `McpServerRepository`,
+`DeviceLinkRepository`, `NetworkLogRepository` (Air-Gap).
 
 ### 2.1. Подготовка контекста
 
@@ -498,8 +502,10 @@ permissions, docs/09 §4); без разрешения → `{"error":"permission
 ```
 Модель `Sticker` (`core/model/Sticker.kt`) — `id`, `type: StickerType`, `title`, `subtitle`,
 `confidence`, `status: StickerStatus` (`PENDING`, `ACCEPTED`, `DECLINED`, `ARCHIVED` — брать
-из реального enum), `sourceQuote`, `recordingId`, `notePath`, `detailsJson` (или развёрнутые
-поля `task*`, `calendar*`, `promise*`, `call*`, `quote*`, `contact*` — см. `Sticker.kt`),
+из реального enum), `sourceQuote`, `recordingId`, `notePath`, `contactName`, `contactPhone`,
+`draft: StickerDraft(title, subtitle, details)` (в `stickers` — колонка `draftDetailsJson`) и
+развёрнутые поля `task: TaskItem?`, `calendarEvent: CalendarEventDraft?`, `promise: PromiseItem?`,
+`callDraft: CallDraft?`, `quote: QuoteCard?` — см. `Sticker.kt`/`StickerEntities.kt`,
 `createdAt`, `updatedAt`; переходы статусов — §8.2 в [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md).
 
 ### 4.5. Telephony
@@ -697,7 +703,7 @@ Hilt-биндинг вместо `MockMcpClient`. Хранение сервер�
 
 - Сеть недоступна/таймаут/HTTP не 2xx → `AppResult.Error` с понятным текстом; `McpServerStatus
   (connected=false, message="<ошибка>")`; не ронять оркестратор (инструмент → `FAILED`).
-- Air-Gap: соединение с любым не-loopback URL запрещено (`NetworkGateInterceptor`,
+- Air-Gap: соединение с любым не-loopback URL запрещено (`NetworkGate`,
   docs/09 §2); попытка `connect` → `AppResult.Error("Air-Gap: внешний MCP-сервер недоступен")`,
   `mcp_servers.enabled` не сбрасывать. Loopback (`127.0.0.1`/`localhost`/`::1`) разрешён.
 - TLS: только `https://` для внешних серверов; `http://` разрешён только для loopback/локальной

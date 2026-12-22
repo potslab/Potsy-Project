@@ -2,11 +2,20 @@
 
 Статус: спецификация для второго (backend) агента. Контракты и модели ниже — **реальный код**
 (`android/core/contracts/src/main/kotlin/com/potslab/potsy/core/contracts/Providers.kt`,
-`android/core/model/src/main/kotlin/com/potslab/potsy/core/model/Ai.kt`); production-реализаций
-в репозитории нет — в `prod`-flavor стоят стабы `ProdLlmProvider`, `ProdEmbeddingProvider`,
-`ProdSttProvider`, `ProdTtsProvider`, `ProdModelCatalogRepository`
-(`android/app/src/prod/java/com/potslab/potsy/di/ProdStubs.kt`). Всё, что относится к сетевым
-вызовам и SDK, помечено **(план)**; имена целевых классов — предложение, контракт важнее имени.
+`AiProviderConfig.kt`, `android/core/model/src/main/kotlin/com/potslab/potsy/core/model/Ai.kt`);
+OpenAI-compatible адаптеры (`OpenAiLlmProvider`, `OpenAiEmbeddingProvider`, `OpenAiSttProvider`,
+`OpenAiTtsProvider`, `OpenAiCompatibleClient`, `NetworkGate`, `RoomNetworkLogSink`) уже
+реализованы в `:core:engine-openai` (E1, коммиты `cab3c1a`/`402d72d`, 62 unit-теста) и
+подключены к `prod` через `add("prodImplementation", project(":core:engine-openai"))`. С E2
+(коммит `51ca321`, модуль `:core:prod-support`) контракты `LlmProvider`/`EmbeddingProvider`/
+`SttProvider`/`TtsProvider` в `app/src/prod/.../ProdBindingsModule.kt` биндятся на обёртки
+`ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` (файл
+`ProdProviders.kt`): они берут конфиг из `ProdAiStore` (`AiProviderConfigStore` на DataStore
+`potsy_prod_settings` + `SafeStorage` для ключей) и делегируют в `OpenAi*Provider`; при пустом
+`baseUrl` возвращают явную ошибку «Провайдер не настроен»/пустой поток. Хранилище конфигов —
+`ProdAiStore` (in-memory `InMemoryAiProviderConfigStore` из E1 в прод-графе не используется).
+Всё, что относится к LiteRT/sherpa-движкам, помечено **(план)**;
+имена оставшихся целевых классов — предложение, контракт важнее имени.
 Смежные документы: [05](05_AUDIO_VAULT_RAG_AND_STICKERS.md) (Vault/RAG/промпты),
 [09](09_SECURITY_PRIVACY_AND_TESTING.md) (секреты, Air-Gap), [03](03_DATABASE_AND_MIGRATIONS.md)
 (`model_configs`).
@@ -508,6 +517,12 @@ class ConfigExporter(redactor: SecretRedactor = SecretRedactor.Default) {
 
 ## 9. Тест-план по AI-провайдерам (без платных вызовов)
 
+Факт на HEAD: в `:core:engine-openai/src/test` 8 файлов (7 тестовых классов + `TestSupport`),
+62 `@Test` (`OpenAiCompatibleClientTest`, `OpenAiLlmProviderTest`, `OpenAiEmbeddingProviderTest`,
+`OpenAiSttProviderTest`, `OpenAiTtsProviderTest`, `OpenAiRedirectTest`, `NetworkGateTest`) —
+MockWebServer/фейковые адаптеры, без реальных вызовов провайдеров.
+Ниже — общий тест-план (часть выполнена E1, остальное — по мере подключения движков).
+
 1. **Контрактные тесты адаптеров на MockWebServer** (план): SSE-чанки (обычный ответ, tool
    call по частям, `[DONE]`, обрыв, 401/429/500, таймаут), `/v1/models`, `/v1/embeddings`,
    multipart `/v1/audio/transcriptions`, бинарный `/v1/audio/speech`; проверка заголовков
@@ -528,16 +543,19 @@ class ConfigExporter(redactor: SecretRedactor = SecretRedactor.Default) {
 
 ## 10. Список целевых классов (план) и соответствие контрактам
 
-| Контракт | Prod-стаб сейчас | Целевой класс (план) | Модуль (план) |
+| Контракт | Prod-биндинг на HEAD | Реализация/цель | Модуль |
 |---|---|---|---|
-| `LlmProvider` | `ProdLlmProvider` | `OpenAiCompatibleLlmProvider` + `LiteRtLlmProvider` (+`RoutingLlmProvider`) | `:core:engine-openai`, `:core:engine-litert` |
-| `EmbeddingProvider` | `ProdEmbeddingProvider` | `OpenAiEmbeddingProvider`, `LocalOnnxEmbeddingProvider` | `:core:engine-openai`, `:core:engine-litert`/`onnx` |
-| `SttProvider` | `ProdSttProvider` | `SherpaSttProvider` (GigaAM), `OpenAiSttProvider` | `:core:engine-sherpa`, `:core:engine-openai` |
-| `TtsProvider` | `ProdTtsProvider` | `SherpaTtsProvider` (Piper), `OpenAiTtsProvider` | `:core:engine-sherpa`, `:core:engine-openai` |
-| `ModelCatalogRepository` | `ProdModelCatalogRepository` | `DefaultModelCatalogRepository` (+`HfClient`, `ModelDownloader`, `ModelRegistry`) | `:core:models` (план) |
-| — (сеть) | — | `NetworkGateInterceptor`, `NetworkLogSink` | `:core:net` (план) |
+| `LlmProvider` | `ProdLlmProvider` → `OpenAiLlmProvider` (E1) + `ProdAiStore` (E2) | `LiteRtLlmProvider` (+`RoutingLlmProvider`) — план | `:core:engine-openai` ✅, `:core:engine-litert` (план) |
+| `EmbeddingProvider` | `ProdEmbeddingProvider` → `OpenAiEmbeddingProvider` (E1) | `LocalOnnxEmbeddingProvider` — план | `:core:engine-openai` ✅, `:core:engine-litert`/`onnx` (план) |
+| `SttProvider` | `ProdSttProvider` → `OpenAiSttProvider` (E1) | `SherpaSttProvider` (GigaAM) — план | `:core:engine-openai` ✅, `:core:engine-sherpa` (план) |
+| `TtsProvider` | `ProdTtsProvider` → `OpenAiTtsProvider` (E1) | `SherpaTtsProvider` (Piper) — план | `:core:engine-openai` ✅, `:core:engine-sherpa` (план) |
+| `ModelCatalogRepository` | `ProdModelCatalogRepository` (`/v1/models` через `LlmProvider`; остальное — seed из `ProdSeed`) | `DefaultModelCatalogRepository` (+`HfClient`, `ModelDownloader`, `ModelRegistry`) — план | `:core:models` (план) |
+| — (сеть) | — | `NetworkGate` + `RoomNetworkLogSink` (`NetworkLogSink`, ротация `network_log` до 1000 записей) + `BlockedByAirGapException` — реализовано (E1/E2) | `:core:engine-openai` ✅ |
 
-Все они связываются в `app/src/prod/java/com/potslab/potsy/di/ProdBindingsModule.kt` вместо
-стабов; в `demo` продолжает работать `MockContractsModule`. Требования к публичным именам:
-пока контракт реализует интерфейс из `:core:contracts`, имя класса может быть любым; если
-меняются контракты — сначала правка `:core:contracts` + `:core:mock` + тесты + docs.
+На `51ca321` `OpenAi*Provider` предоставляются `EngineOpenAiModule`, обёрнуты
+`Prod*Provider` из `:core:prod-support` и связаны с контрактами в `ProdBindingsModule`;
+конфиги — `ProdAiStore` (DataStore + `SafeStorage`). Реальные вызовы провайдеров в
+разработке/тестах не выполняются (правило владельца). В `demo` продолжает работать
+`MockContractsModule`. Требования к публичным именам: пока контракт реализует интерфейс из
+`:core:contracts`, имя класса может быть любым; если меняются контракты — сначала правка
+`:core:contracts` + `:core:mock` + тесты + docs.
