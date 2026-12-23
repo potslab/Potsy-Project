@@ -208,7 +208,7 @@ data class `NetworkCallRecord` — в `:core:contracts`):
 
 | Разрешение | Зачем | Когда просить / примечание |
 |---|---|---|
-| `RECORD_AUDIO` | захват микрофона (заметки, PTT, звонки, «Мой голос») | при старте записи/PTT/звонка (runtime); без него `AudioPipelineService` не стартует |
+| `RECORD_AUDIO` | захват микрофона (заметки, PTT, звонки, «Мой голос») | при старте записи/PTT/звонка (runtime-диалог по действию пользователя: PTT в Core, «Записать» в Pulse; отказ → запись не стартует, пользовательский текст); без него `AudioPipelineService` не стартует |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `FOREGROUND_SERVICE_CONNECTED_DEVICE` | длительный захват/связь с ESP32 | объявить в манифесте; `startForeground` с типом; старт только по действию пользователя |
 | `POST_NOTIFICATIONS` (API 33+) | уведомления о записи/звонках/стикерах | при первом запуске сервиса/настройке; отказ не ломает запись (уведомление не видно — учитывать ограничения foreground) |
 | `BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT` (API 31+) | BLE-компаньон (GATT server/central, реклама/скан/соединение), `neverForLocation` для scan | при открытии Potsy Link/связывании; до API 31 — `BLUETOOTH`/`BLUETOOTH_ADMIN`/`ACCESS_FINE_LOCATION` |

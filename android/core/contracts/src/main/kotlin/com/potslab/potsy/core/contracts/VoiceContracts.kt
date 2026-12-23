@@ -29,3 +29,11 @@ interface VoicePttController {
     /** Отменить текущий цикл (запись/распознавание/ответ/озвучивание). */
     fun cancel()
 }
+
+/**
+ * Проверка runtime-разрешения `RECORD_AUDIO`. Системный диалог запрашивает UI по действию
+ * пользователя (PTT/запись); в demo разрешение не требуется (mock-поведение).
+ */
+fun interface MicPermissionGate {
+    fun hasRecordAudioPermission(): Boolean
+}

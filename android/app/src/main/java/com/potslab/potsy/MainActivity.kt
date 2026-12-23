@@ -11,6 +11,7 @@ import com.potslab.potsy.core.contracts.AiHubRepository
 import com.potslab.potsy.core.contracts.AudioPipelineService
 import com.potslab.potsy.core.contracts.CompanionBleClient
 import com.potslab.potsy.core.contracts.CompanionRepository
+import com.potslab.potsy.core.contracts.MicPermissionGate
 import com.potslab.potsy.core.contracts.PulseRepository
 import com.potslab.potsy.core.contracts.RagEngine
 import com.potslab.potsy.core.contracts.SettingsRepository
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var ragEngine: RagEngine
     @Inject lateinit var audioPipelineService: AudioPipelineService
     @Inject lateinit var voicePttController: VoicePttController
+    @Inject lateinit var micPermissionGate: MicPermissionGate
     @Inject lateinit var audioLevelBus: AudioLevelBus
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
                 rag = ragEngine,
                 audioPipeline = audioPipelineService,
                 voicePtt = voicePttController,
+                micPermission = micPermissionGate,
                 audioLevelBus = audioLevelBus,
             )
         setContent { SpatialShell(repos = repos) }

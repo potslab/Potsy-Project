@@ -38,6 +38,7 @@ import com.potslab.potsy.core.contracts.AiHubRepository
 import com.potslab.potsy.core.contracts.AudioPipelineService
 import com.potslab.potsy.core.contracts.CompanionBleClient
 import com.potslab.potsy.core.contracts.CompanionRepository
+import com.potslab.potsy.core.contracts.MicPermissionGate
 import com.potslab.potsy.core.contracts.PulseRepository
 import com.potslab.potsy.core.contracts.RagEngine
 import com.potslab.potsy.core.contracts.SettingsRepository
@@ -98,6 +99,7 @@ data class PotsyRepositories(
     val rag: RagEngine,
     val audioPipeline: AudioPipelineService,
     val voicePtt: VoicePttController,
+    val micPermission: MicPermissionGate,
     val audioLevelBus: AudioLevelBus,
 )
 
@@ -129,13 +131,19 @@ fun SpatialShell(repos: PotsyRepositories) {
     val colors = LocalPotsyColors.current
     val appContext = LocalContext.current.applicationContext
 
-    val pulseVm: PulseViewModel = viewModel(key = "pulse", factory = viewModelFactory { initializer { PulseViewModel(repos.pulse, repos.stickers) } })
+    val pulseVm: PulseViewModel =
+        viewModel(
+            key = "pulse",
+            factory = viewModelFactory {
+                initializer { PulseViewModel(repos.pulse, repos.stickers, repos.audioPipeline, repos.micPermission) }
+            },
+        )
     val recordingVm: RecordingDetailViewModel =
         viewModel(key = "recordingDetail", factory = viewModelFactory { initializer { RecordingDetailViewModel(repos.pulse, repos.telephony) } })
     val coreVm: CoreAgentViewModel =
         viewModel(
             key = "coreAgent",
-            factory = viewModelFactory { initializer { CoreAgentViewModel(repos.agents, repos.orchestrator, repos.aiHub, repos.stickers, repos.voicePtt) } },
+            factory = viewModelFactory { initializer { CoreAgentViewModel(repos.agents, repos.orchestrator, repos.aiHub, repos.stickers, repos.voicePtt, repos.micPermission) } },
         )
     val stickersVm: StickersViewModel = viewModel(key = "stickers", factory = viewModelFactory { initializer { StickersViewModel(repos.stickers) } })
     val vaultVm: VaultViewModel = viewModel(key = "vault", factory = viewModelFactory { initializer { VaultViewModel(repos.vault, repos.rag) } })
@@ -243,6 +251,8 @@ fun SpatialShell(repos: PotsyRepositories) {
                                 recordingVm.load(id)
                                 overlay = ShellOverlay.Recording(id)
                             },
+                            onToggleCapture = pulseVm::onToggleCapture,
+                            onMicPermissionResult = pulseVm::onMicPermissionResult,
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
                         )
                     PotsySpace.CORE ->
@@ -263,6 +273,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                                 spaceName = PotsySpace.VAULT.name
                             },
                             onClearHistory = coreVm::clearHistory,
+                            onMicPermissionResult = coreVm::onMicPermissionResult,
                             modifier = Modifier.fillMaxSize(),
                         )
                     PotsySpace.STICKERS ->

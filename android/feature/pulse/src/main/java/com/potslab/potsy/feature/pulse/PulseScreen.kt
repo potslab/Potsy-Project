@@ -1,5 +1,8 @@
 package com.potslab.potsy.feature.pulse
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,12 +78,22 @@ fun PulseScreen(
     onOpenDigest: () -> Unit,
     onOpenStickers: () -> Unit,
     onOpenRecording: (String) -> Unit,
+    onToggleCapture: () -> Unit = {},
+    onMicPermissionResult: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 124.dp, bottom = 148.dp),
 ) {
     val scroll = rememberScrollState()
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
+    // RECORD_AUDIO запрашивается только по действию пользователя (кнопка «Записать»).
+    val micPermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            onMicPermissionResult(granted)
+        }
+    LaunchedEffect(state.micPermissionPending) {
+        if (state.micPermissionPending) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
 
     Column(
         modifier =
@@ -152,6 +165,26 @@ fun PulseScreen(
             subtitle = "${state.recordings.size} записей · источник PHONE / BT / ESP32",
             accent = colors.neonCyan,
         )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PotsyButton(
+                text = if (state.captureRunning) "Стоп" else "Записать",
+                onClick = onToggleCapture,
+                accent = if (state.captureRunning) colors.danger else colors.neonCyan,
+                filled = state.captureRunning,
+            )
+            val note = if (state.captureRunning) "Идёт запись · ${state.captureElapsedMs / 1000} с" else state.captureNotice
+            if (note != null) {
+                Text(text = note, style = typography.monoMicro, color = colors.textSecondary)
+            }
+        }
+        state.captureError?.let { message ->
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColors = listOf(colors.danger, colors.neonAmber),
+            ) {
+                Text(text = message, style = typography.monoSmall, color = colors.danger)
+            }
+        }
         state.recordings.forEach { recording ->
             RecordingFeedCard(recording = recording, onClick = { onOpenRecording(recording.id) })
         }

@@ -17,6 +17,7 @@ import com.potslab.potsy.core.contracts.DeviceTools
 import com.potslab.potsy.core.contracts.EmbeddingProvider
 import com.potslab.potsy.core.contracts.LlmProvider
 import com.potslab.potsy.core.contracts.McpClient
+import com.potslab.potsy.core.contracts.MicPermissionGate
 import com.potslab.potsy.core.contracts.ModelCatalogRepository
 import com.potslab.potsy.core.contracts.PulseRepository
 import com.potslab.potsy.core.contracts.RagEngine
@@ -58,6 +59,7 @@ import com.potslab.potsy.prod.ProdTtsProvider
 import com.potslab.potsy.prod.ProdVaultRepository
 import com.potslab.potsy.prod.RoutingLlmProvider
 import com.potslab.potsy.prod.audio.AndroidAudioServiceLauncher
+import com.potslab.potsy.prod.audio.AndroidMicPermissionGate
 import com.potslab.potsy.prod.audio.AndroidPcmSourceFactory
 import com.potslab.potsy.prod.audio.AndroidTtsAudioPlayer
 import com.potslab.potsy.prod.audio.CaptureSessionStore
@@ -294,6 +296,11 @@ object ProdBindingsModule {
             serviceLauncher = AndroidAudioServiceLauncher(context),
             vadSettingsProvider = { aiStore.vadSettingsFlow.value },
         )
+
+    @Provides
+    @Singleton
+    fun provideMicPermissionGate(@ApplicationContext context: Context): MicPermissionGate =
+        AndroidMicPermissionGate(context)
 
     @Provides
     @Singleton

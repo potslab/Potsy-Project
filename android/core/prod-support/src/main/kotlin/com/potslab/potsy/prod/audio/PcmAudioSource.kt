@@ -136,6 +136,15 @@ class AndroidPcmSourceFactory(
     override fun create(): PcmSource = AndroidPcmSource(context.applicationContext)
 }
 
+/** Runtime-проверка `RECORD_AUDIO` для prod (диалог запускает UI). */
+class AndroidMicPermissionGate(
+    private val context: Context,
+) : com.potslab.potsy.core.contracts.MicPermissionGate {
+    override fun hasRecordAudioPermission(): Boolean =
+        context.applicationContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+}
+
 /** Возвращает короткое пользовательское сообщение для ошибок захвата. */
 fun recordingErrorMessage(raw: String?): String =
     when {

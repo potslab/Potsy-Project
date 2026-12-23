@@ -202,7 +202,7 @@ FTS5-таблицы: `transcript_fts`, `vault_fts`. Векторы: таблиц
 SafeStorage). Hilt-модули:
 - `DemoBindingsModule` в `app/src/demo/...` — только `@Named("appMode") = "demo"`; сами mock-биндинги
   приходят из `MockContractsModule` (`:core:mock` подключён `demoImplementation`).
-- `ProdBindingsModule` в `app/src/prod/...` — 34 `@Provides` (+ `@Named("appMode")` в `ProdModeModule`) на живые
+- `ProdBindingsModule` в `app/src/prod/...` — 35 `@Provides` (+ `@Named("appMode")` в `ProdModeModule`) на живые
   реализации из `:core:prod-support` (`ProdSettingsRepository`, `ProdAiStore`,
   `ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider` — обёртки над
   `OpenAi*Provider`, `ProdAiHubRepository`, `ProdAgentRepository`, `ProdPulseRepository`,
@@ -211,7 +211,7 @@ SafeStorage). Hilt-модули:
   `ProdRagEngine`, `ProdMcpClient`, `ProdCompanionBleClient`,
   `ProdCompanionRepository`, аудио E4 (`DefaultAudioPipelineService`, `PotsyAudioService`,
   `ProdCaptureSessionStore`, `SessionSummaryGenerator`, `DefaultVoicePttController`,
-  `AndroidPcmSource`/`AndroidTtsAudioPlayer`); Vault/RAG/MCP/BLE — безопасные заглушки до
+  `AndroidPcmSource`/`AndroidTtsAudioPlayer`, `AndroidMicPermissionGate`); Vault/RAG/MCP/BLE — безопасные заглушки до
   следующих задач, оркестратор/инструменты/маршрутизация — E3, аудио — E4,
   `ProdStubs.kt` удалён);
   `ProdTelephonyModule` — `PotsyDatabase.build`, `AndroidTelephonyGateway`,
@@ -222,8 +222,8 @@ Flavor `mode { dimension = "mode"; create("demo"); create("prod") }`, `demo` п�
 ### 3.9. Feature-модули (экраны и ViewModel)
 | Модуль | Экраны | Ключевые ViewModel |
 |---|---|---|
-| `:feature:pulse` | `PulseScreen` (Сегодня/лента), `DailyDigestScreen`, `RecordingDetailScreen` | `PulseViewModel`, `RecordingDetailViewModel` |
-| `:feature:core-agent` | `CoreAgentScreen` | `CoreAgentViewModel` |
+| `:feature:pulse` | `PulseScreen` (Сегодня/лента + «Записать»/«Стоп» захвата), `DailyDigestScreen`, `RecordingDetailScreen` | `PulseViewModel` (лента, захват, запрос `RECORD_AUDIO`), `RecordingDetailViewModel` |
+| `:feature:core-agent` | `CoreAgentScreen` | `CoreAgentViewModel` (чат, PTT + запрос `RECORD_AUDIO`) |
 | `:feature:stickers` | `StickersScreen` | `StickersViewModel` |
 | `:feature:vault` | `VaultScreen` (включая поиск и редактор), `VaultGraphScreen` | `VaultViewModel` |
 | `:feature:ai-hub` | `AiHubScreen` (секции: Профили, LLM, LiteRT-LM, Embeddings, STT, TTS) | `AiHubViewModel` |

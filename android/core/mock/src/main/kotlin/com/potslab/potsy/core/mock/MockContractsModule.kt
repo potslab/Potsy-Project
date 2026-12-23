@@ -10,6 +10,7 @@ import com.potslab.potsy.core.contracts.DeviceTools
 import com.potslab.potsy.core.contracts.EmbeddingProvider
 import com.potslab.potsy.core.contracts.LlmProvider
 import com.potslab.potsy.core.contracts.McpClient
+import com.potslab.potsy.core.contracts.MicPermissionGate
 import com.potslab.potsy.core.contracts.ModelCatalogRepository
 import com.potslab.potsy.core.contracts.PulseRepository
 import com.potslab.potsy.core.contracts.RagEngine
@@ -24,6 +25,7 @@ import com.potslab.potsy.core.contracts.VoicePttController
 import com.potslab.potsy.core.mock.agent.MockAgentOrchestrator
 import com.potslab.potsy.core.mock.agent.MockDeviceTools
 import com.potslab.potsy.core.mock.agent.MockMcpClient
+import com.potslab.potsy.core.mock.audio.MockMicPermissionGate
 import com.potslab.potsy.core.mock.audio.MockVoicePttController
 import com.potslab.potsy.core.mock.companion.MockCompanionBleClient
 import com.potslab.potsy.core.mock.providers.MockEmbeddingProvider
@@ -77,6 +79,8 @@ abstract class MockContractsModule {
     @Binds @Singleton abstract fun bindAudioPipelineService(impl: MockAudioPipelineService): AudioPipelineService
 
     @Binds @Singleton abstract fun bindVoicePttController(impl: MockVoicePttController): VoicePttController
+
+    @Binds @Singleton abstract fun bindMicPermissionGate(impl: MockMicPermissionGate): MicPermissionGate
 
     @Binds @Singleton abstract fun bindAgentOrchestrator(impl: MockAgentOrchestrator): AgentOrchestrator
 

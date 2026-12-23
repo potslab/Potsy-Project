@@ -6,6 +6,7 @@ import com.potslab.potsy.core.contracts.AgentOrchestrator
 import com.potslab.potsy.core.contracts.AgentRepository
 import com.potslab.potsy.core.contracts.AiHubRepository
 import com.potslab.potsy.core.contracts.StickerRepository
+import com.potslab.potsy.core.contracts.MicPermissionGate
 import com.potslab.potsy.core.contracts.VoicePttController
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AgentSource
@@ -52,6 +53,8 @@ data class CoreAgentUiState(
     val pttActive: Boolean = false,
     /** Настроены ли STT и TTS в AI Hub (P0-2: при false PTT в доке disabled, показывается подсказка). */
     val voiceReady: Boolean = true,
+    /** UI должен запросить системный диалог `RECORD_AUDIO` (пользователь нажал PTT). */
+    val micPermissionPending: Boolean = false,
     val sending: Boolean = false,
     val pendingCall: AgentCallPreview? = null,
     val collapsedTracePanels: Set<String> = emptySet(),
@@ -100,6 +103,7 @@ class CoreAgentViewModel(
     private val aiHub: AiHubRepository,
     private val stickerRepository: StickerRepository,
     private val voicePtt: VoicePttController? = null,
+    private val micPermission: MicPermissionGate? = null,
 ) : ViewModel() {
 
     private val realVoice: Boolean = voicePtt != null && !voicePtt.simulated
@@ -108,7 +112,8 @@ class CoreAgentViewModel(
         MutableStateFlow(
             CoreAgentUiState(
                 profile = aiHub.routingProfile.value,
-                voiceReady = voicePtt?.state?.value?.voiceReady ?: true,
+                // В prod до первого ответа контроллера PTT выключен (настройки STT/TTS ещё не проверены).
+                voiceReady = !realVoice,
             )
         )
     val uiState: StateFlow<CoreAgentUiState> = _ui.asStateFlow()
@@ -249,12 +254,35 @@ class CoreAgentViewModel(
                 _ui.update { it.copy(statusNote = hint) }
                 return
             }
+            if (micPermission != null && !micPermission.hasRecordAudioPermission()) {
+                _ui.update { it.copy(micPermissionPending = true, error = null, statusNote = null) }
+                return
+            }
             voicePtt.press()
             return
         }
         if (_ui.value.pttActive) return
         _ui.update {
             it.copy(pttActive = true, avatarState = AvatarState.LISTENING, statusNote = "Запись голоса…")
+        }
+    }
+
+    /** Результат системного диалога `RECORD_AUDIO`, запрошенного из UI по нажатию PTT. */
+    fun onMicPermissionResult(granted: Boolean) {
+        _ui.update { it.copy(micPermissionPending = false) }
+        if (!granted) {
+            _ui.update { it.copy(error = MIC_PERMISSION_DENIED, statusNote = null) }
+            return
+        }
+        val controller = voicePtt
+        if (realVoice && controller != null) {
+            if (!_ui.value.voiceReady) {
+                controller.refresh()
+                _ui.update { it.copy(statusNote = VOICE_NOT_CONFIGURED) }
+                return
+            }
+            _ui.update { it.copy(error = null) }
+            controller.press()
         }
     }
 
@@ -324,8 +352,9 @@ class CoreAgentViewModel(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val VOICE_NOT_CONFIGURED = "Настройте STT и TTS в AI Hub"
+        const val MIC_PERMISSION_DENIED = "Нет доступа к микрофону — разрешите доступ в настройках приложения"
     }
 
     fun acceptProposal(sticker: Sticker) {

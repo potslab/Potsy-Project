@@ -14,9 +14,16 @@ RMS/FFT-уровни ≤ 30 Гц, WAV `files/audio/`, `CaptureEvent.Started→Le
 `ProdCaptureSessionStore` (Room `recording_sessions`/`transcript_segments` + `Transcripts/…`),
 `ProdCaptureTranscriber`/`DefaultVoicePttController` (`SttProvider` → `AgentOrchestrator` →
 `TtsProvider` → `AudioTrack`, PTT `LISTENING→THINKING→SPEAKING` в Core), `SessionSummaryGenerator`
-(авто-саммари и стикеры §8.1–8.2, недоступность модели → «не расшифровано»). Ограничения E4:
+(авто-саммари и стикеры §8.1–8.2, недоступность модели → «не расшифровано»).
+`RECORD_AUDIO` запрашивается в runtime по действию пользователя: удержание PTT в Core
+(`CoreAgentScreen` → `CoreAgentViewModel.onMicPermissionResult`) и кнопка «Записать»/«Стоп» в
+Pulse (`PulseViewModel.onToggleCapture` → `AudioPipelineService.startCapture(PHONE)`/`stopCapture`);
+при отказе запись не стартует и показывается пользовательский текст (`MicPermissionGate`,
+в prod — `AndroidMicPermissionGate`, в demo — `MockMicPermissionGate`). Ограничения E4:
 WAV вместо Opus, захват только с микрофона телефона (`BT`/`ESP32`-маршруты — проводки на будущее),
-локальные GigaAM/Piper не подключены (голос требует облачных STT/TTS в AI Hub).
+локальные GigaAM/Piper не подключены (голос требует облачных STT/TTS в AI Hub),
+арбитража единственного владельца микрофона между PTT и захватом сессии пока нет
+(PTT и ambient-запись не запускаются одновременно на устройстве).
 Смежные документы: [03](03_DATABASE_AND_MIGRATIONS.md) (таблицы, FTS5,
 эмбеддинги), [04](04_AI_PROVIDERS_AND_MODELS.md) (GigaAM/Piper/LLM), [06](06_AGENT_TOOLS_AND_MCP.md)
 (инструменты агента), [07](07_TELEPHONY_SPEC.md) (звонки), [08](08_ESP32_S3_BLE_SPEC.md)
@@ -79,6 +86,10 @@ Mock `MockAudioPipelineService` (как эталон поведения): `start
   статусом VAD/сессии); `stopSelf()`/`stopForeground(STOP_FOREGROUND_REMOVE)` по
   `stopCapture`. В `onDestroy` — освободить `AudioRecord`/кодек/`WakeLock` (если использовался
   короткий partial wake lock — снимать).
+- Старт захвата в UI: кнопка «Записать»/«Стоп» в Pulse; перед стартом UI запрашивает
+  `RECORD_AUDIO` (`rememberLauncherForActivityResult(RequestPermission())`), результат идёт в
+  `PulseViewModel.onMicPermissionResult`; ошибки захвата (`CaptureEvent.Error`) показываются
+  пользовательским текстом.
 
 ### 2.2. Маршруты и источники
 
@@ -90,6 +101,11 @@ Mock `MockAudioPipelineService` (как эталон поведения): `start
 
 Внутренний формат пайплайна: PCM 16 кГц, моно, 16-bit LE. Все преобразования (ресемплинг с
 24/48 кГц, декод Opus) — до VAD/STT.
+
+Примечание E4: один владелец микрофона в момент времени (PTT приоритетнее ambient-записи,
+docs/08 §5) — в коде пока не арбитрируется: `DefaultVoicePttController` и
+`DefaultAudioPipelineService` независимо открывают `AudioRecord`, поэтому на устройстве
+нельзя одновременно держать захват сессии и PTT (закрыть в следующем шаге).
 
 ### 2.3. Opus ring buffer (план)
 

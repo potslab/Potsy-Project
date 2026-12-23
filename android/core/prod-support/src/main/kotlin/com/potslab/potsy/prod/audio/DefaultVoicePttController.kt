@@ -50,7 +50,7 @@ class DefaultVoicePttController(
 ) : VoicePttController {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
-    private val _state = MutableStateFlow(VoicePttState(phase = PttPhase.IDLE, voiceReady = true))
+    private val _state = MutableStateFlow(VoicePttState(phase = PttPhase.IDLE, voiceReady = false))
     private val _levels = MutableStateFlow(AudioLevel.Silent)
 
     override val state: StateFlow<VoicePttState> = _state.asStateFlow()
