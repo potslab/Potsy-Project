@@ -35,7 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.MarkdownLite
@@ -82,8 +82,9 @@ fun CoreAgentScreen(
     onWikiLink: (String) -> Unit,
     onClearHistory: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.coreContentTop, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     val scroll = rememberScrollState()
     Column(
         modifier =
@@ -91,10 +92,10 @@ fun CoreAgentScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.space14),
     ) {
         // Место под hero-аватар SpatialDeck (центр 0.30·H, бокс 280dp).
-        Spacer(Modifier.height(340.dp))
+        Spacer(Modifier.height(dimens.heroSpacerHeight))
 
         val profileIndex = CoreAgentUiState.PROFILE_OPTIONS.indexOf(state.profile).coerceAtLeast(0)
         PotsyOptionRow(
@@ -151,8 +152,8 @@ fun CoreAgentScreen(
                     color = LocalPotsyColors.current.neonAmber,
                 )
                 state.proposals.forEach { sticker ->
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Spacer(Modifier.height(dimens.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = "${sticker.type.name} · ${sticker.title}",
@@ -220,7 +221,7 @@ fun CoreAgentScreen(
         )
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(dimens.sm),
         ) {
             state.availableChips.forEach { chip ->
                 PotsyChip(
@@ -235,7 +236,7 @@ fun CoreAgentScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(dimens.sm),
         ) {
             PotsyTextField(
                 value = state.input,
@@ -269,6 +270,7 @@ fun CoreAgentScreen(
 
 @Composable
 private fun AgentActivityRow(state: CoreAgentUiState) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val shapes = LocalPotsyShapes.current
@@ -286,12 +288,12 @@ private fun AgentActivityRow(state: CoreAgentUiState) {
             Modifier
                 .clip(shapes.pill)
                 .background(accent.copy(alpha = 0.12f))
-                .border(1.dp, accent.copy(alpha = 0.45f), shapes.pill)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .border(dimens.borderThin, accent.copy(alpha = 0.45f), shapes.pill)
+                .padding(horizontal = dimens.md, vertical = dimens.space6),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(dimens.sm),
     ) {
-        Box(Modifier.size(8.dp).clip(shapes.circle).background(accent))
+        Box(Modifier.size(dimens.sm).clip(shapes.circle).background(accent))
         Text(text = label, style = typography.monoMicro, color = accent)
         if (state.sending) {
             Text(text = "·", style = typography.monoMicro, color = colors.textSecondary)
@@ -301,15 +303,16 @@ private fun AgentActivityRow(state: CoreAgentUiState) {
 
 @Composable
 private fun ChatBubble(message: ChatMessage) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
 
     if (message.role == ChatRole.USER) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             GlassCard(
-                modifier = Modifier.widthIn(max = 312.dp),
+                modifier = Modifier.widthIn(max = dimens.bubbleMaxWidth),
                 borderColors = listOf(colors.neonCyan, colors.neonCyan.copy(alpha = 0.35f)),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = dimens.space14, vertical = dimens.md),
             ) {
                 Text(text = message.text, style = typography.bodyMedium, color = colors.textPrimary)
             }
@@ -320,9 +323,9 @@ private fun ChatBubble(message: ChatMessage) {
         val sourceLabel = if (isCloud) "CLOUD • OpenAI" else "LOCAL • LiteRT"
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
             GlassCard(
-                modifier = Modifier.widthIn(max = 336.dp),
+                modifier = Modifier.widthIn(max = dimens.artifactMaxWidth),
                 borderColors = listOf(sourceColor.copy(alpha = 0.65f), colors.neonViolet.copy(alpha = 0.35f)),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = dimens.space14, vertical = dimens.md),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -336,14 +339,14 @@ private fun ChatBubble(message: ChatMessage) {
                         color = colors.textMuted,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(dimens.sm))
                 Text(
                     text = message.text.ifBlank { "…" },
                     style = typography.bodyMedium,
                     color = colors.textPrimary,
                 )
                 if (message.isStreaming) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(dimens.space6))
                     Text(text = "▍ поток токенов", style = typography.monoMicro, color = sourceColor)
                 }
             }
@@ -360,6 +363,7 @@ private fun TracePanel(
     onTogglePanel: () -> Unit,
     onToggleRow: (String) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val shapes = LocalPotsyShapes.current
@@ -378,12 +382,12 @@ private fun TracePanel(
                     .fillMaxWidth()
                     .clickable(role = Role.Button, onClickLabel = "Свернуть трейс", onClick = onTogglePanel),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(dimens.sm),
         ) {
             PotsyGlyphIcon(
                 glyph = if (collapsed) PotsyGlyph.CHEVRON_DOWN else PotsyGlyph.CHEVRON_UP,
                 color = colors.neonViolet,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(dimens.space14),
             )
             Text(
                 text = "ТРЕЙС ИНСТРУМЕНТОВ · ${traces.size}",
@@ -398,7 +402,7 @@ private fun TracePanel(
             )
         }
         if (!collapsed) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             traces.forEach { trace ->
                 TraceRow(
                     trace = trace,
@@ -412,6 +416,7 @@ private fun TracePanel(
 
 @Composable
 private fun TraceRow(trace: ToolTrace, expanded: Boolean, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val shapes = LocalPotsyShapes.current
@@ -440,13 +445,13 @@ private fun TraceRow(trace: ToolTrace, expanded: Boolean, onClick: () -> Unit) {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp)
+                .padding(vertical = dimens.xs)
                 .clip(shapes.sm)
                 .clickable(role = Role.Button, onClickLabel = "JSON инструмента ${trace.name}", onClick = onClick)
-                .padding(vertical = 4.dp),
+                .padding(vertical = dimens.xs),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).clip(shapes.circle).background(statusColor.copy(alpha = pulse)))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
+            Box(Modifier.size(dimens.sm).clip(shapes.circle).background(statusColor.copy(alpha = pulse)))
             Text(
                 text = trace.name,
                 style = typography.monoSmall.copy(fontWeight = FontWeight.Medium),
@@ -457,7 +462,7 @@ private fun TraceRow(trace: ToolTrace, expanded: Boolean, onClick: () -> Unit) {
             PotsyGlyphIcon(
                 glyph = if (expanded) PotsyGlyph.CHEVRON_UP else PotsyGlyph.CHEVRON_DOWN,
                 color = colors.textMuted,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(dimens.md),
             )
         }
         if (trace.summary.isNotBlank()) {
@@ -465,21 +470,21 @@ private fun TraceRow(trace: ToolTrace, expanded: Boolean, onClick: () -> Unit) {
                 text = trace.summary,
                 style = typography.bodyMedium,
                 color = colors.textSecondary,
-                modifier = Modifier.padding(start = 16.dp),
+                modifier = Modifier.padding(start = dimens.lg),
             )
         }
         if (expanded) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp)
+                        .padding(start = dimens.lg)
                         .clip(shapes.sm)
                         .background(colors.voidBlack.copy(alpha = 0.55f))
-                        .border(1.dp, colors.glassStroke, shapes.sm)
-                        .padding(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .border(dimens.borderThin, colors.glassStroke, shapes.sm)
+                        .padding(dimens.sm),
+                verticalArrangement = Arrangement.spacedBy(dimens.xs),
             ) {
                 Text(text = "args: ${trace.argumentsJson}", style = typography.monoMicro, color = colors.neonCyan)
                 if (trace.resultPreview.isNotBlank()) {
@@ -500,6 +505,7 @@ private fun CallPreviewCard(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
@@ -507,8 +513,8 @@ private fun CallPreviewCard(
         borderColors = listOf(colors.neonAmber, colors.neonPulseMagenta),
         active = true,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PotsyGlyphIcon(glyph = PotsyGlyph.PHONE, color = colors.neonAmber, modifier = Modifier.size(18.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
+            PotsyGlyphIcon(glyph = PotsyGlyph.PHONE, color = colors.neonAmber, modifier = Modifier.size(dimens.space18))
             Text(
                 text = "ПРЕДПРОСМОТР ЗВОНКА",
                 style = typography.monoMicro,
@@ -517,25 +523,25 @@ private fun CallPreviewCard(
             )
             PotsyBadge(text = "ТРЕБУЕТ ПОДТВЕРЖДЕНИЯ", color = colors.neonAmber)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Text(text = pending.draft.contactName, style = typography.titleMedium, color = colors.textPrimary)
         Text(
             text = pending.draft.phoneNumber ?: "номер из контактов",
             style = typography.monoSmall,
             color = colors.neonCyan,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         Text(text = pending.draft.goal, style = typography.bodyMedium, color = colors.textSecondary)
         pending.draft.scheduledAt?.let { at ->
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             Text(
                 text = "Время: ${Formatters.formatDateTime(at)}",
                 style = typography.monoMicro,
                 color = colors.textMuted,
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(dimens.md))
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyButton(
                 text = "Подтвердить",
                 onClick = onConfirm,
@@ -550,6 +556,7 @@ private fun CallPreviewCard(
 
 @Composable
 private fun ArtifactView(card: ArtifactCard, onWikiLink: (String) -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val typeLabel =
@@ -566,7 +573,7 @@ private fun ArtifactView(card: ArtifactCard, onWikiLink: (String) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(colors.neonViolet, colors.neonCyan.copy(alpha = 0.4f)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyBadge(text = typeLabel, color = colors.neonViolet)
             Text(
                 text = card.title,
@@ -578,10 +585,10 @@ private fun ArtifactView(card: ArtifactCard, onWikiLink: (String) -> Unit) {
         if (card.subtitle.isNotBlank()) {
             Text(text = card.subtitle, style = typography.monoMicro, color = colors.textSecondary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         if (table.isNotEmpty()) {
             MarkdownTable(table)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
         }
         val prose = if (table.isNotEmpty()) card.markdown.lines().filterNot { it.trim().startsWith("|") }.joinToString("\n").trim() else card.markdown
         if (prose.isNotBlank()) {
@@ -592,6 +599,7 @@ private fun ArtifactView(card: ArtifactCard, onWikiLink: (String) -> Unit) {
 
 @Composable
 private fun MarkdownTable(rows: List<List<String>>) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val shapes = LocalPotsyShapes.current
@@ -600,13 +608,13 @@ private fun MarkdownTable(rows: List<List<String>>) {
             Modifier
                 .fillMaxWidth()
                 .clip(shapes.sm)
-                .border(1.dp, colors.glassStroke, shapes.sm)
-                .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+                .border(dimens.borderThin, colors.glassStroke, shapes.sm)
+                .padding(dimens.sm),
+        verticalArrangement = Arrangement.spacedBy(dimens.xs),
     ) {
         rows.forEachIndexed { index, cells ->
             val header = index == 0
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                 cells.forEach { cell ->
                     Text(
                         text = cell,
@@ -617,7 +625,7 @@ private fun MarkdownTable(rows: List<List<String>>) {
                 }
             }
             if (header) {
-                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.glassStroke))
+                Box(Modifier.fillMaxWidth().height(dimens.borderThin).background(colors.glassStroke))
             }
         }
     }

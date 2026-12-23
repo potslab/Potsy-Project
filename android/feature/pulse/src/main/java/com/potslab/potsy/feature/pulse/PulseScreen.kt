@@ -37,7 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.AudioWaveform
 import com.potslab.potsy.core.designsystem.components.GlassCard
@@ -77,8 +77,9 @@ fun PulseScreen(
     onOpenRecording: (String) -> Unit,
     onToggleCapture: () -> Unit = {},
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 124.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.listContentTop, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     val scroll = rememberScrollState()
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
@@ -89,9 +90,9 @@ fun PulseScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.space14),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Сегодня", style = typography.headlineMedium, color = colors.textPrimary)
                 Text(
@@ -153,7 +154,7 @@ fun PulseScreen(
             subtitle = "${state.recordings.size} записей · источник PHONE / BT / ESP32",
             accent = colors.neonCyan,
         )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space10)) {
             PotsyButton(
                 text = if (state.captureRunning) "Стоп" else "Записать",
                 onClick = onToggleCapture,
@@ -187,6 +188,7 @@ private fun WidgetCarousel(
     onOpenDigest: () -> Unit,
     onOpenStickers: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val shapes = LocalPotsyShapes.current
     val pagerState = rememberPagerState(initialPage = state.widgetPage, pageCount = { PulseUiState.WIDGET_COUNT })
@@ -197,8 +199,8 @@ private fun WidgetCarousel(
         if (pagerState.currentPage != state.widgetPage) pagerState.animateScrollToPage(state.widgetPage)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth().height(196.dp)) { page ->
+    Column(verticalArrangement = Arrangement.spacedBy(dimens.sm)) {
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth().height(dimens.pulsePagerHeight)) { page ->
             when (page) {
                 0 -> DigestWidget(state, onOpenDigest)
                 1 -> NewStickersWidget(state, onOpenStickers)
@@ -212,8 +214,8 @@ private fun WidgetCarousel(
                 Box(
                     modifier =
                         Modifier
-                            .padding(horizontal = 3.dp)
-                            .size(width = if (active) 18.dp else 7.dp, height = 7.dp)
+                            .padding(horizontal = dimens.space3)
+                            .size(width = if (active) dimens.space18 else dimens.space7, height = dimens.space7)
                             .clip(shapes.pill)
                             .background(if (active) colors.neonCyan else colors.textMuted.copy(alpha = 0.5f))
                 )
@@ -224,11 +226,12 @@ private fun WidgetCarousel(
 
 @Composable
 private fun DigestWidget(state: PulseUiState, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val digest = state.digest
     GlassCard(
-        modifier = Modifier.fillMaxWidth().height(190.dp),
+        modifier = Modifier.fillMaxWidth().height(dimens.pulseWidgetHeight),
         borderColors = listOf(colors.neonCyan, colors.neonViolet),
         active = true,
         onClick = onClick,
@@ -237,7 +240,7 @@ private fun DigestWidget(state: PulseUiState, onClick: () -> Unit) {
             Text(text = "ИТОГИ ДНЯ", style = typography.monoMicro, color = colors.neonCyan, modifier = Modifier.weight(1f))
             PotsyBadge(text = digest?.date ?: "—", color = colors.neonCyan)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(
             text = "${digest?.recordingMinutes ?: 0} мин записи",
             style = typography.headlineMedium,
@@ -248,7 +251,7 @@ private fun DigestWidget(state: PulseUiState, onClick: () -> Unit) {
             style = typography.monoSmall,
             color = colors.textSecondary,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Text(
             text = digest?.focusTomorrow?.let { "Фокус: $it" }.orEmpty(),
             style = typography.bodyMedium,
@@ -262,10 +265,11 @@ private fun DigestWidget(state: PulseUiState, onClick: () -> Unit) {
 
 @Composable
 private fun NewStickersWidget(state: PulseUiState, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
-        modifier = Modifier.fillMaxWidth().height(190.dp),
+        modifier = Modifier.fillMaxWidth().height(dimens.pulseWidgetHeight),
         borderColors = listOf(colors.neonAmber, colors.neonPulseMagenta),
         onClick = onClick,
     ) {
@@ -273,9 +277,9 @@ private fun NewStickersWidget(state: PulseUiState, onClick: () -> Unit) {
             Text(text = "НОВЫЕ СТИКЕРЫ", style = typography.monoMicro, color = colors.neonAmber, modifier = Modifier.weight(1f))
             PotsyBadge(text = "N = ${state.pendingCount}", color = colors.neonAmber)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(text = "${state.pendingCount}", style = typography.displayLarge, color = colors.neonAmber)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(dimens.xs)) {
             state.pendingStickers.take(2).forEach { sticker ->
                 Text(
                     text = "· ${sticker.type.name}: ${sticker.title}",
@@ -292,10 +296,11 @@ private fun NewStickersWidget(state: PulseUiState, onClick: () -> Unit) {
 
 @Composable
 private fun PromisesWidget(state: PulseUiState, onTogglePromise: (String) -> Unit, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
-        modifier = Modifier.fillMaxWidth().height(190.dp),
+        modifier = Modifier.fillMaxWidth().height(dimens.pulseWidgetHeight),
         borderColors = listOf(colors.neonMint, colors.neonCyan),
         onClick = onClick,
     ) {
@@ -320,23 +325,24 @@ private fun PromisesWidget(state: PulseUiState, onTogglePromise: (String) -> Uni
 
 @Composable
 private fun PhraseWidget(state: PulseUiState, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val phrase = state.phrase
     GlassCard(
-        modifier = Modifier.fillMaxWidth().height(190.dp),
+        modifier = Modifier.fillMaxWidth().height(dimens.pulseWidgetHeight),
         borderColors = listOf(colors.neonViolet, colors.neonPulseMagenta),
         onClick = onClick,
     ) {
         Text(text = "ФРАЗА ДНЯ", style = typography.monoMicro, color = colors.neonViolet)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Text(
             text = "«${phrase?.text ?: "…"}»",
             style = typography.titleMedium,
             color = colors.textPrimary,
             maxLines = 3,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(
             text = listOfNotNull(phrase?.author, phrase?.context).joinToString(" · "),
             style = typography.monoMicro,
@@ -354,12 +360,13 @@ private fun SwipeableActionSticker(
     onDecline: () -> Unit,
     onEdit: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val shapes = LocalPotsyShapes.current
     val density = LocalDensity.current
-    val maxDrag = with(density) { 150.dp.toPx() }
-    val threshold = with(density) { 88.dp.toPx() }
+    val maxDrag = with(density) { dimens.swipeMaxDrag.toPx() }
+    val threshold = with(density) { dimens.swipeThreshold.toPx() }
     var dragX by remember(sticker.id) { mutableFloatStateOf(0f) }
     val accent = pulseStickerAccent(sticker.type, colors)
     val positive = dragX >= 0f
@@ -369,12 +376,12 @@ private fun SwipeableActionSticker(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(96.dp)
+                    .height(dimens.swipeHintHeight)
                     .clip(shapes.lg)
                     .background(
                         if (positive) colors.neonMint.copy(alpha = 0.12f) else colors.danger.copy(alpha = 0.12f)
                     )
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = dimens.space18),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -428,9 +435,9 @@ private fun SwipeableActionSticker(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 borderColors = listOf(accent, accent.copy(alpha = 0.45f)),
-                contentPadding = PaddingValues(14.dp),
+                contentPadding = PaddingValues(dimens.space14),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                     PotsyBadge(text = sticker.type.name, color = accent)
                     Text(
                         text = "уверенность ${(sticker.confidence * 100).toInt()}%",
@@ -439,7 +446,7 @@ private fun SwipeableActionSticker(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(dimens.xs))
                 Text(text = sticker.title, style = typography.bodyMedium, color = colors.textPrimary)
                 if (sticker.subtitle.isNotBlank()) {
                     Text(text = sticker.subtitle, style = typography.monoMicro, color = colors.textSecondary)
@@ -463,6 +470,7 @@ internal fun pulseStickerAccent(type: StickerType, colors: com.potslab.potsy.cor
 
 @Composable
 private fun RecordingFeedCard(recording: RecordingSession, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
@@ -470,7 +478,7 @@ private fun RecordingFeedCard(recording: RecordingSession, onClick: () -> Unit) 
         borderColors = listOf(colors.neonCyan.copy(alpha = 0.55f), colors.neonViolet.copy(alpha = 0.35f)),
         onClick = onClick,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = recording.title, style = typography.titleMedium, color = colors.textPrimary)
                 Text(
@@ -483,23 +491,23 @@ private fun RecordingFeedCard(recording: RecordingSession, onClick: () -> Unit) 
             }
             PotsyBadge(text = recording.source.name, color = pulseSourceColor(recording.source, colors))
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(
             text = recording.summary,
             style = typography.bodyMedium,
             color = colors.textSecondary,
             maxLines = 2,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         AudioWaveform(
             amplitudes = recording.waveform,
             modifier = Modifier.fillMaxWidth(),
             progress = 0f,
-            height = 26.dp,
+            height = dimens.waveformMiniHeight,
             playedColor = colors.neonCyan,
         )
-        Spacer(Modifier.height(8.dp))
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(dimens.sm))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             recording.tags.take(3).forEach { tag ->
                 PotsyBadge(text = "#$tag", color = colors.textSecondary)
             }

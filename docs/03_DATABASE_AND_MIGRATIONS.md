@@ -273,9 +273,9 @@ erDiagram
 
 Обозначения: `PK` — первичный ключ, `FK→t.col` — внешний ключ, `[CASCADE]`/`[SET NULL]` —
 поведение при удалении родителя. Индексы — как в `schemas/.../2.json` (имя индекса Room:
-`index_<table>_<column>`). Таблицы v1 (`1.json`) совпадают структурно, кроме `scheduled_calls`
-(добавлена в v2); `pinned` в `2.json` отсутствует, хотя миграция 1→2 его создаёт — см. §5.2
-и дефект D-1 в `docs/reviews/DOCS_ALIGNMENT.md`.
+`index_<table>_<column>`). Таблицы v1 (`1.json`) совпадают структурно, кроме `scheduled_calls` (добавлена в v2). Дефект D-1
+(`pinned` в миграции 1→2) закрыт в R2: DDL `pinned` удалён из `MIGRATION_1_2`, сущность и
+`2.json` совпадают.
 
 ### 3.1. Записи и транскрипты
 
@@ -297,11 +297,9 @@ erDiagram
 | `stickerCount` | INTEGER default 0 | денормализованный счётчик стикеров |
 | `createdAt` | INTEGER default `startedAt` | время создания строки |
 
-Индексы: `startedAt`, `source`. **Важно (v2):** `MIGRATION_1_2` добавляет в `recording_sessions`
-колонку `pinned INTEGER NOT NULL DEFAULT 0` и индекс `index_recording_sessions_pinned`, но в
-`RecordingSessionEntity` и в экспортированной схеме `2.json` поля `pinned`/индекса нет — это
-дефект D-1 (миграция и ожидаемая схема Room расходятся). Маппинг в домен: `RecordingSession`
-(`core/model/.../Recording.kt`).
+Индексы: `startedAt`, `source`. **Важно (v2):** `MIGRATION_1_2` НЕ добавляет в `recording_sessions`
+колонку `pinned` (DDL удалён при закрытии D-1); сущность и схема `2.json` совпадают. Маппинг в
+домен: `RecordingSession` (`core/model/.../Recording.kt`).
 
 **`transcript_segments`** (`TranscriptSegmentEntity`)
 
@@ -553,10 +551,6 @@ data class FtsHit(val id: String, val parentId: String, val title: String, val s
 object PotsyMigrations {
     val MIGRATION_1_2: Migration = object : Migration(1, 2) {
         override fun migrate(connection: SQLiteConnection) {
-            connection.execSql("ALTER TABLE recording_sessions ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
-            connection.execSql(
-                "CREATE INDEX IF NOT EXISTS index_recording_sessions_pinned ON recording_sessions(pinned)"
-            )
             connection.execSql(
                 "CREATE TABLE IF NOT EXISTS `scheduled_calls` (" +
                     "`id` TEXT NOT NULL, `contactName` TEXT NOT NULL, `phoneNumber` TEXT, " +
@@ -577,13 +571,11 @@ object PotsyMigrations {
 }
 ```
 
-Семантика: `scheduled_calls` (K4) полностью совпадает с `ScheduledCallEntity` и `2.json`;
-`pinned` же в `RecordingSessionEntity` и `2.json` не описан — дефект D-1: на чистой установке
-v2 колонки нет, а БД, поднятая из v1 миграцией, имеет лишнюю колонку и индекс, и Room при
-открытии сравнивает фактическую схему с `2.json` (риск `IllegalStateException` о несовпадении
-схемы). Исправление — добавить `pinned: Boolean = false` + `Index("pinned")` в сущность и
-перегенерировать `2.json` (или убрать DDL `pinned` из миграции) отдельной задачей; текущая
-задача только фиксирует расхождение и не меняет код.
+Семантика: `scheduled_calls` (K4) и FTS-таблицы; состав колонок совпадает с
+`ScheduledCallEntity` и `2.json`. История D-1: ранняя версия миграции создавала `pinned` в
+`recording_sessions`, которого не было ни в `RecordingSessionEntity`, ни в `2.json` (риск
+`IllegalStateException` при открытии БД, поднятой из v1). В R2 DDL `pinned` и индекс удалены —
+миграция и ожидаемая схема Room согласованы, миграция 2→3 не требуется.
 
 ### 5.3. Тест `Migration1To2Test` (реальный код, образец)
 
@@ -600,22 +592,22 @@ val helper: MigrationTestHelper = MigrationTestHelper(
 ...
 val connection = helper.createDatabase(1)          // создаёт БД версии 1 по assets-схеме
 connection.execSql("INSERT INTO recording_sessions(...) VALUES(...)")
-PotsyMigrations.MIGRATION_1_2.migrate(connection)  // применяет миграцию
-// проверки: колонка pinned есть, transcript_fts/vault_fts есть, строка жива и pinned = 0;
+// применяет миграцию и валидирует итоговую схему через Room (сверка с 2.json):
+helper.runMigrationsAndValidate(2, listOf(PotsyMigrations.MIGRATION_1_2))
+// проверки: колонки pinned НЕТ, transcript_fts/vault_fts есть, строка жива;
 // вторая проверка: таблица scheduled_calls создана, колонки на месте, вставка/чтение работают
 ```
 
 В тесте используется bundled-драйвер (`BundledSQLiteDriver()`), потому что миграция создаёт
 FTS5-таблицы; `databaseClass = PotsyDatabase::class` позволяет `MigrationTestHelper` читать
 экспортированную схему из assets (`schemas/`). Запуск — только на устройстве/эмуляторе:
-`./gradlew :core:database:connectedDebugAndroidTest` (в прогоне K4: 5/5:
-`Migration1To2Test` — 2, `FtsIndexInstrumentedTest` — 3). Тест проверяет наличие `pinned` и
-`scheduled_calls` напрямую через SQL и поэтому дефект D-1 (несовпадение с `2.json`) не ловит.
+`./gradlew :core:database:connectedDebugAndroidTest` (5/5: `Migration1To2Test` — 2,
+`FtsIndexInstrumentedTest` — 3). `Migration1To2Test` вызывает Room `runMigrationsAndValidate`,
+поэтому расхождение миграции со схемой `2.json` (как бывшая D-1) валит тест.
 
 ### 5.4. Когда поднимать версию
 
-Типовые причины для следующей миграции (v2→v3): исправление дефекта D-1 (`pinned` в сущности/
-схеме), таблицы под артефакты/ходы агента, `audio_files` (учёт аудио для автоудаления),
+Типовые причины для следующей миграции (v2→v3): таблицы под артефакты/ходы агента, `audio_files` (учёт аудио для автоудаления),
 `sip_accounts` (если решите персистить в Room, а не в DataStore),
 `speaker_profiles` (эмбеддинг «Мой голос»), `vault_sync_state` (mtime/etag для синхронизации),
 колонка под `CallDraft.mode` в `stickers` (сейчас режим звонка в схеме не хранится). Каждая —

@@ -9,7 +9,11 @@ enum class RecordingSource { PHONE, BT, ESP32 }
 enum class AudioRoute { PHONE_MIC, PHONE_SPEAKER, BT_HEADSET, ESP32_HANDSFREE }
 
 @Serializable
-enum class SpeakerRole { USER, CONTACT, OTHER }
+enum class SpeakerRole(val label: String) {
+    USER("Пользователь"),
+    CONTACT("Собеседник"),
+    OTHER("Другое"),
+}
 
 @Serializable
 data class SpeakerLabel(

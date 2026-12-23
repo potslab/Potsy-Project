@@ -29,7 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
@@ -69,8 +70,9 @@ fun StickersScreen(
     onSaveEdit: () -> Unit,
     onCloseEdit: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 124.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.listContentTop, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
@@ -82,9 +84,9 @@ fun StickersScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Стикеры", style = typography.headlineMedium, color = colors.textPrimary)
                 Text(
@@ -116,9 +118,9 @@ fun StickersScreen(
             GlassCard(
                 modifier = Modifier.fillMaxWidth(),
                 borderColors = listOf(stickerAccent(type, colors), colors.glassStroke),
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(dimens.md),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                     PotsyBadge(text = type.name, color = stickerAccent(type, colors))
                     Text(
                         text = type.label + " · " + stickerTypeHint(type),
@@ -191,12 +193,13 @@ private fun SwipeStickerCard(
     onDecline: () -> Unit,
     onTap: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val shapes = LocalPotsyShapes.current
     val density = LocalDensity.current
-    val maxDrag = with(density) { 150.dp.toPx() }
-    val threshold = with(density) { 88.dp.toPx() }
+    val maxDrag = with(density) { dimens.swipeMaxDrag.toPx() }
+    val threshold = with(density) { dimens.swipeThreshold.toPx() }
     var dragX by remember(sticker.id) { mutableFloatStateOf(0f) }
     val accent = stickerAccent(sticker.type, colors)
     val positive = dragX >= 0f
@@ -206,10 +209,10 @@ private fun SwipeStickerCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(108.dp)
+                    .height(dimens.stickerCardHeight)
                     .clip(shapes.lg)
                     .background(if (positive) colors.neonMint.copy(alpha = 0.12f) else colors.danger.copy(alpha = 0.12f))
-                    .padding(horizontal = 18.dp),
+                    .padding(horizontal = dimens.space18),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -259,13 +262,14 @@ private fun SwipeStickerCard(
 
 @Composable
 private fun StickerCard(sticker: Sticker, accent: Color) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(accent, accent.copy(alpha = 0.4f)),
     ) {
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyBadge(text = sticker.type.name, color = accent)
             Text(
                 text = sticker.type.label,
@@ -275,13 +279,13 @@ private fun StickerCard(sticker: Sticker, accent: Color) {
             PotsyBadge(text = "уверенность ${(sticker.confidence * 100).toInt()}%", color = accent)
             PotsyBadge(text = sticker.status.label(), color = stickersStatusAccent(sticker.status, colors))
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(text = sticker.title, style = typography.titleMedium, color = colors.textPrimary)
         if (sticker.subtitle.isNotBlank()) {
             Text(text = sticker.subtitle, style = typography.bodyMedium, color = colors.textSecondary)
         }
         sticker.sourceQuote?.let { quote ->
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             Text(text = "«$quote»", style = typography.monoMicro, color = colors.textMuted)
         }
     }
@@ -301,6 +305,7 @@ private fun StickerEditorCard(
     onArchive: () -> Unit,
     onRestore: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val accent = stickerAccent(sticker.type, colors)
@@ -309,7 +314,7 @@ private fun StickerEditorCard(
         borderColors = listOf(accent, colors.neonCyan),
         active = true,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Text(
                 text = "РЕДАКТИРОВАНИЕ · ${sticker.type.label.uppercase()}",
                 style = typography.monoMicro,
@@ -318,7 +323,7 @@ private fun StickerEditorCard(
             )
             PotsyButton(text = "Закрыть", onClick = onClose, accent = colors.textSecondary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyTextField(
             value = title,
             onValueChange = onTitleChange,
@@ -326,7 +331,7 @@ private fun StickerEditorCard(
             modifier = Modifier.fillMaxWidth(),
             accent = accent,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyTextField(
             value = subtitle,
             onValueChange = onSubtitleChange,
@@ -335,11 +340,11 @@ private fun StickerEditorCard(
             accent = accent,
         )
         sticker.sourceQuote?.let { quote ->
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(text = "Источник: «$quote»", style = typography.monoMicro, color = colors.textMuted)
         }
-        Spacer(Modifier.height(10.dp))
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(dimens.space10))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.sm), verticalArrangement = Arrangement.spacedBy(dimens.sm)) {
             if (sticker.status == StickerStatus.PENDING) {
                 PotsyButton(text = "Принять", onClick = onAccept, accent = colors.neonMint, filled = true)
                 PotsyButton(text = "Отклонить", onClick = onDecline, accent = colors.danger)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Text
@@ -30,8 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -54,7 +55,6 @@ import com.potslab.potsy.core.contracts.VaultRepository
 import com.potslab.potsy.core.contracts.VoicePttController
 import com.potslab.potsy.core.designsystem.components.HudStatus
 import com.potslab.potsy.core.designsystem.components.HudStatusBar
-import com.potslab.potsy.core.designsystem.components.HudTone
 import com.potslab.potsy.core.designsystem.components.MorphingCommandDock
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
 import com.potslab.potsy.core.designsystem.components.SpatialDeck
@@ -137,6 +137,7 @@ private val LINK_TABS = listOf("Компаньон", "Звонки", "AI Hub", "
  */
 @Composable
 fun SpatialShell(repos: PotsyRepositories) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val appContext = LocalContext.current.applicationContext
 
@@ -215,12 +216,8 @@ fun SpatialShell(repos: PotsyRepositories) {
             batteryPercent = companionState.preview.batteryPct,
             esp32Linked = companionState.linkState == CompanionLinkState.LINKED,
             recording = captureState.running,
-            routing =
-                when (aiHubState.routingProfile) {
-                    RoutingProfile.AIR_GAP -> HudTone.LOCAL
-                    RoutingProfile.CLOUD_LOCAL -> HudTone.CLOUD
-                    RoutingProfile.LOCAL_CLOUD, RoutingProfile.HYBRID -> HudTone.HYBRID
-                },
+            // Единственный источник профиля маршрутизации — политика AI Hub (P1-6).
+            routingProfile = aiHubState.routingProfile,
         )
 
     val avatarState =
@@ -278,7 +275,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                                 overlay = ShellOverlay.Recording(id)
                             },
                             onToggleCapture = pulseVm::onToggleCapture,
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance),
                         )
                     PotsySpace.CORE ->
                         CoreAgentScreen(
@@ -314,7 +311,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                             onEditSubtitleChange = stickersVm::updateEditSubtitle,
                             onSaveEdit = { stickersVm.saveEdit(true) },
                             onCloseEdit = stickersVm::closeEdit,
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance),
                         )
                     PotsySpace.VAULT ->
                         VaultScreen(
@@ -340,7 +337,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                             onRunSearch = vaultVm::runSearch,
                             onReindex = vaultVm::reindex,
                             onOpenGraph = { overlay = ShellOverlay.Graph },
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance),
                         )
                     PotsySpace.LINK ->
                         LinkTabs(
@@ -358,6 +355,23 @@ fun SpatialShell(repos: PotsyRepositories) {
                         )
                 }
             }
+
+            // Скрим под HUD: градиент от voidBlack к прозрачному, чтобы чипы читались на любом фоне (P1-6).
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(LocalPotsyDimens.current.hudScrimHeight)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                colors.voidBlack.copy(alpha = 0.94f),
+                                colors.voidBlack.copy(alpha = 0.62f),
+                                colors.voidBlack.copy(alpha = 0f),
+                            ),
+                        ),
+                    ),
+            )
 
             HudStatusBar(
                 status = hudStatus,
@@ -399,11 +413,11 @@ fun SpatialShell(repos: PotsyRepositories) {
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(horizontal = 24.dp)
-                            .padding(bottom = LocalPotsyDimens.current.dockHeight + 12.dp)
+                            .padding(horizontal = dimens.xl)
+                            .padding(bottom = LocalPotsyDimens.current.dockHeight + dimens.md)
                             .clip(LocalPotsyShapes.current.pill)
                             .background(colors.glassElevated.copy(alpha = 0.92f))
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = dimens.space14, vertical = dimens.sm),
                 )
             }
 
@@ -414,7 +428,7 @@ fun SpatialShell(repos: PotsyRepositories) {
             ) {
                 // Overlay-экраны рисуются поверх всего, включая HUD: отступаем системные бары,
                 // иначе заголовок и кнопка «← Назад» уходят под строку статуса (её тапы перехватывает статус-бар).
-                Box(Modifier.fillMaxSize().background(colors.voidBlack.copy(alpha = 0.98f)).systemBarsPadding()) {
+                Box(Modifier.fillMaxSize().background(colors.voidBlack).systemBarsPadding()) {
                     when (val current = overlay) {
                         is ShellOverlay.Digest ->
                             DailyDigestScreen(
@@ -505,17 +519,18 @@ private fun LinkTabs(
     settingsVm: SettingsViewModel,
     onOpenActiveCall: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
-    val linkPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 152.dp)
-    Column(Modifier.fillMaxSize().padding(top = 184.dp)) {
+    val linkPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.sm, bottom = dimens.dockClearance)
+    Column(Modifier.fillMaxSize().padding(top = dimens.linkContentTop)) {
         NeonTabRow(
             tabs = LINK_TABS,
             selectedIndex = linkTab,
             onSelect = onSelectTab,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.lg),
             accent = colors.neonAmber,
         )
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Box(Modifier.fillMaxWidth().padding(top = dimens.sm)) {
             when (linkTab) {
                 LINK_TAB_COMPANION -> CompanionScreen(state = companionState, vm = companionVm, contentPadding = linkPadding)
                 LINK_TAB_CALLS -> TelephonyScreen(state = teleState, vm = telephonyVm, contentPadding = linkPadding, onOpenActiveCall = onOpenActiveCall)

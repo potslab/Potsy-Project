@@ -40,26 +40,31 @@ class Migration1To2Test {
     }
 
     @Test
-    fun migrate1To2_addsPinnedColumnAndKeepsFts5Tables() {
-        val connection = helper.createDatabase(1)
-        connection.execSql(
+    fun migrate1To2_validatesAgainstRoomSchemaAndKeepsData() {
+        val v1 = helper.createDatabase(1)
+        v1.execSql(
             "INSERT INTO recording_sessions(" +
                 "id, title, source, route, startedAt, durationMs, summary, tagsJson, waveformJson, " +
                 "speakersJson, vaultPath, stickerCount, createdAt) " +
                 "VALUES('rec_1', 'Тест', 'PHONE', 'PHONE_MIC', 1, 1000, 'Саммари', '[]', '[]', '[]', NULL, 0, 1)"
         )
-        PotsyMigrations.MIGRATION_1_2.migrate(connection)
+        v1.close()
 
-        assertThat(connection.columnNames("recording_sessions")).contains("pinned")
-        assertThat(connection.tableNames("transcript_fts", "vault_fts"))
+        // runMigrationsAndValidate открывает БД через Room и сверяет фактическую схему с 2.json:
+        // любая фантомная колонка (как прежний `pinned`) роняла бы тест IllegalStateException.
+        val migrated = helper.runMigrationsAndValidate(2, listOf(PotsyMigrations.MIGRATION_1_2))
+
+        assertThat(migrated.columnNames("recording_sessions")).doesNotContain("pinned")
+        assertThat(migrated.tableNames("transcript_fts", "vault_fts"))
             .containsExactly("transcript_fts", "vault_fts")
 
-        // Данные пережили миграцию: у существующей строки pinned = 0
-        connection.query("SELECT pinned FROM recording_sessions WHERE id = 'rec_1'") { stmt ->
+        // Данные пережили миграцию без искажений.
+        migrated.query("SELECT title, summary FROM recording_sessions WHERE id = 'rec_1'") { stmt ->
             assertThat(stmt.step()).isTrue()
-            assertThat(stmt.getInt(0)).isEqualTo(0)
+            assertThat(stmt.getText(0)).isEqualTo("Тест")
+            assertThat(stmt.getText(1)).isEqualTo("Саммари")
         }
-        connection.close()
+        migrated.close()
     }
 
     @Test

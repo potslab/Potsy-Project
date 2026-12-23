@@ -26,7 +26,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
@@ -79,12 +80,13 @@ fun VaultGraphScreen(
     onOpenNote: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.xl, bottom = DefaultPotsyDimens.xl),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val density = LocalDensity.current
-    val nodeRadiusPx = with(density) { 15.dp.toPx() }
+    val nodeRadiusPx = with(density) { dimens.graphNodeRadius.toPx() }
     val titlePaint =
         remember {
             Paint().apply {
@@ -106,9 +108,9 @@ fun VaultGraphScreen(
 
     Column(
         modifier = modifier.fillMaxSize().padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyButton(text = "← Назад", onClick = onBack, accent = colors.textSecondary)
             Column(Modifier.weight(1f)) {
                 Text(text = "Граф связей", style = typography.headlineMedium, color = colors.textPrimary)
@@ -204,13 +206,13 @@ fun VaultGraphScreen(
                 color = colors.textSecondary,
             )
             val openable = documents.take(6)
-            PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
                 openable.forEach { doc ->
                     PotsyBadge(text = shortNodeLabel(doc.title, 16), color = colors.neonCyan)
                 }
             }
             if (openable.isNotEmpty()) {
-                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     openable.take(3).forEach { doc ->
                         PotsyButton(text = "Открыть: ${shortNodeLabel(doc.title, 14)}", onClick = { onOpenNote(doc.path) }, accent = colors.neonViolet)
                     }

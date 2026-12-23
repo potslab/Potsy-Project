@@ -104,7 +104,13 @@ class SettingsViewModel(
         viewModelScope.launch { repository.setBatteryOptimizationExempt(exempt) }
     }
 
-    fun setAllowCloudFallback(enabled: Boolean) = updatePrivacy { it.copy(allowCloudFallback = enabled) }
+    fun setAllowCloudFallback(enabled: Boolean) {
+        updatePrivacy { it.copy(allowCloudFallback = enabled) }
+        // Тумблер и активная политика маршрутизации — один источник правды (P1-7).
+        val policy = _ui.value.routingPolicy.copy(fallbackToCloud = enabled)
+        _ui.update { it.copy(routingPolicy = policy) }
+        viewModelScope.launch { repository.setRoutingPolicy(policy) }
+    }
 
     // ---------- MCP ----------
 

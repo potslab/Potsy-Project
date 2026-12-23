@@ -76,7 +76,7 @@ BOOT+RST и `--before no_reset`.
 ├── docs/                       # 00..11 — полный пакет спецификаций
 ├── android/                    # приложение (Gradle, Kotlin 2.2, Compose, Hilt, Room)
 │   ├── app/                    # Application, DI, MainActivity, SpatialShell, flavor demo/prod
-│   ├── core/{model,common,contracts,designsystem,security,database,mock}/
+│   ├── core/{model,common,contracts,designsystem,security,database,mock,engine-openai,prod-support}/
 │   └── feature/{pulse,core-agent,stickers,vault,ai-hub,companion,telephony,settings}/
 ├── firmware/                   # ESP32-S3 прошивка (форк CoPots/HerPots, GPL-3.0-or-later)
 │   ├── sdk/firmware/           # ESP-IDF проект + PlatformIO env'ы

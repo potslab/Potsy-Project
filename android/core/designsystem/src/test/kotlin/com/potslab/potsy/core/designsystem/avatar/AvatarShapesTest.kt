@@ -128,10 +128,28 @@ class AvatarShapesTest {
         val count = 720
         for (i in 0 until count) {
             AvatarShapes.ring(i, count, out)
-            val radial = sqrt((out[0] * out[0] + out[2] * out[2]).toDouble())
+            val radial = sqrt((out[0] * out[0] + out[1] * out[1]).toDouble())
             assertThat(radial).isAtLeast(AvatarShapes.TORUS_MAJOR_R - AvatarShapes.TORUS_MINOR_R - 1e-3)
             assertThat(radial).isAtMost(AvatarShapes.TORUS_MAJOR_R + AvatarShapes.TORUS_MINOR_R + 1e-3)
-            assertThat(abs(out[1].toDouble())).isAtMost(AvatarShapes.TORUS_MINOR_R + 1e-3)
+            assertThat(abs(out[2].toDouble())).isAtMost(AvatarShapes.TORUS_MINOR_R + 1e-3)
+        }
+    }
+
+    @Test
+    fun ringShapes_haveNonDegenerateYProjection() {
+        // P1-1: кольцо в плоскости XY должно иметь значительный разброс по Y в проекции
+        // на камеру (взгляд вдоль Z); вырождение в полосу даёт Y-разброс ~minorR (0.12).
+        for (state in listOf(AvatarState.AMBIENT_REC, AvatarState.CALL_ACTIVE)) {
+            val count = 1200
+            var minY = Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            for (i in 0 until count) {
+                AvatarShapes.fill(state, i, count, out)
+                minY = minOf(minY, out[1])
+                maxY = maxOf(maxY, out[1])
+            }
+            val ySpread = maxY - minY
+            assertThat(ySpread).isGreaterThan(0.9f)
         }
     }
 

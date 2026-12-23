@@ -15,7 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
@@ -33,6 +34,7 @@ import com.potslab.potsy.core.model.McpServerStatus
 import com.potslab.potsy.core.model.McpTransport
 import com.potslab.potsy.core.model.NetworkLogEntry
 import com.potslab.potsy.core.model.PermissionLevel
+import com.potslab.potsy.core.model.RoutingPolicy
 import com.potslab.potsy.core.model.ToolCategory
 
 /**
@@ -49,23 +51,33 @@ fun SettingsScreen(
     state: SettingsUiState,
     vm: SettingsViewModel,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.lg, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.md),
     ) {
         item(key = "header") { SettingsHeader(state) }
 
         item(key = "privacy_header") {
             PotsySectionHeader(
-                title = "Приватность и Air-Gap",
-                subtitle = "Исходящие облачные действия проходят через профиль маршрутизации",
+                title = "Приватность",
+                subtitle = "Локальные настройки: Air-Gap, шифрование, автоудаление, батарея",
                 accent = LocalPotsyColors.current.neonMint,
             )
         }
         item(key = "privacy") { PrivacyCard(state, vm) }
+
+        item(key = "policy_header") {
+            PotsySectionHeader(
+                title = "Активная политика (только чтение)",
+                subtitle = "Применяется движком маршрутизации; меняется профилем и Air-Gap",
+                accent = LocalPotsyColors.current.neonAmber,
+            )
+        }
+        item(key = "policy") { ActivePolicyCard(state.routingPolicy) }
 
         item(key = "permissions_header") {
             PotsySectionHeader(
@@ -131,14 +143,15 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHeader(state: SettingsUiState) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(dimens.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Система", style = typography.headlineMedium, color = colors.textPrimary)
                 Text(
-                    text = "Разрешения · MCP · Приватность · ${state.routingPolicy.profile.label}",
+                    text = "Разрешения · MCP · Приватность",
                     style = typography.monoMicro,
                     color = colors.neonAmber,
                 )
@@ -154,13 +167,7 @@ private fun PrivacyCard(state: SettingsUiState, vm: SettingsViewModel) {
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonCyan), active = state.privacy.airGap) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "AIR-GAP И ШИФРОВАНИЕ", style = typography.monoMicro, color = colors.neonMint, modifier = Modifier.weight(1f))
-            PotsyBadge(
-                text = if (state.privacy.airGap) "AIR-GAP ON" else "AIR-GAP OFF",
-                color = if (state.privacy.airGap) colors.neonMint else colors.neonAmber,
-            )
-        }
+        Text(text = "ПРИВАТНОСТЬ", style = typography.monoMicro, color = colors.neonMint)
         PotsySwitchRow(
             title = "Air-Gap (только локально)",
             subtitle = "Блокировать все исходящие сетевые запросы",
@@ -191,19 +198,36 @@ private fun PrivacyCard(state: SettingsUiState, vm: SettingsViewModel) {
         )
         PotsySwitchRow(
             title = "Разрешить облачный fallback",
-            subtitle = "Если задан профиль с облаком",
+            subtitle = "Синхронизируется с активной политикой маршрутизации",
             checked = state.privacy.allowCloudFallback,
             onCheckedChange = vm::setAllowCloudFallback,
             accent = colors.neonCyan,
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text =
-                "Политика: ${state.routingPolicy.profile.label} · allowCloud=${state.routingPolicy.allowCloud} · " +
-                    "fallback=${state.routingPolicy.fallbackToCloud} · провайдер=${state.routingPolicy.cloudProviderId ?: "—"}",
-            style = typography.monoMicro,
-            color = colors.textSecondary,
-        )
+    }
+}
+
+@Composable
+private fun ActivePolicyCard(policy: RoutingPolicy) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonAmber, colors.neonCyan)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text = "ПРОФИЛЬ МАРШРУТИЗАЦИИ", style = typography.monoMicro, color = colors.neonAmber, modifier = Modifier.weight(1f))
+            PotsyBadge(text = policy.profile.label, color = colors.routingAccent(policy.profile))
+        }
+        PolicyRow(label = "Облачные запросы", value = if (policy.allowCloud) "разрешены" else "запрещены")
+        PolicyRow(label = "Резервное облако", value = if (policy.fallbackToCloud) "включено" else "выключено")
+        PolicyRow(label = "Облачный провайдер", value = policy.cloudProviderId ?: "не выбран")
+    }
+}
+
+@Composable
+private fun PolicyRow(label: String, value: String) {
+    val colors = LocalPotsyColors.current
+    val typography = LocalPotsyTypography.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text = label, style = typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.weight(1f))
+        Text(text = value, style = typography.monoSmall, color = colors.textPrimary)
     }
 }
 
@@ -213,12 +237,13 @@ private fun PermissionCard(
     level: PermissionLevel,
     onSelect: (Int) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(colors.neonCyan, colors.neonViolet),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = dimens.lg, vertical = dimens.md),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(text = category.label, style = typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
@@ -226,7 +251,7 @@ private fun PermissionCard(
         }
         // Все 4 уровня в переносимых чипах: «Авто (чтение)» + «Спрашивать» + «Авто»
         // не помещаются в одну строку 411dp и обрезались справа.
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             SettingsUiState.LEVELS.forEachIndexed { index, option ->
                 PotsyChip(
                     text = option.shortLabel(),
@@ -256,14 +281,15 @@ private fun NetworkLogToolbar(state: SettingsUiState, vm: SettingsViewModel) {
 
 @Composable
 private fun NetworkLogCard(entry: NetworkLogEntry) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(colors.neonAmber.copy(alpha = 0.6f), colors.glassStroke),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = dimens.lg, vertical = dimens.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             Text(text = entry.host, style = typography.monoSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
             if (entry.blockedByAirGap) PotsyBadge(text = "ЗАБЛОКИРОВАН AIR-GAP", color = colors.danger)
             Text(text = Formatters.formatDate(entry.timestamp), style = typography.monoMicro, color = colors.textMuted)
@@ -278,6 +304,7 @@ private fun NetworkLogCard(entry: NetworkLogEntry) {
 
 @Composable
 private fun McpDraftCard(draft: McpServerDraft, vm: SettingsViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonViolet, colors.neonCyan), active = true) {
@@ -290,7 +317,7 @@ private fun McpDraftCard(draft: McpServerDraft, vm: SettingsViewModel) {
             )
             PotsyButton(text = "Отмена", onClick = vm::cancelMcpDraft, accent = colors.textSecondary)
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyTextField(
             value = draft.name,
             onValueChange = { value -> vm.updateMcpDraft { it.copy(name = value) } },
@@ -298,15 +325,15 @@ private fun McpDraftCard(draft: McpServerDraft, vm: SettingsViewModel) {
             modifier = Modifier.fillMaxWidth(),
             accent = colors.neonCyan,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyTextField(
             value = draft.url,
             onValueChange = { value -> vm.updateMcpDraft { it.copy(url = value) } },
-            label = "URL (https://mcp.example.com/mcp или http://127.0.0.1:4100/mcp)",
+            label = "URL сервера (например, https://mcp.example.com/mcp)",
             modifier = Modifier.fillMaxWidth(),
             accent = colors.neonCyan,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(text = "Транспорт", style = typography.monoSmall, color = colors.textSecondary)
         PotsyOptionRow(
             options = McpTransport.entries.map { it.label },
@@ -314,7 +341,7 @@ private fun McpDraftCard(draft: McpServerDraft, vm: SettingsViewModel) {
             onSelect = { index -> vm.updateMcpDraft { it.copy(transportIndex = index) } },
             accent = colors.neonViolet,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         PotsyTextField(
             value = draft.headersText,
             onValueChange = { value -> vm.updateMcpDraft { it.copy(headersText = value) } },
@@ -330,13 +357,14 @@ private fun McpDraftCard(draft: McpServerDraft, vm: SettingsViewModel) {
             onCheckedChange = { value -> vm.updateMcpDraft { it.copy(enabled = value) } },
             accent = colors.neonMint,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyButton(text = "Сохранить MCP-сервер", onClick = vm::saveMcpDraft, accent = colors.neonMint, filled = true)
     }
 }
 
 @Composable
 private fun McpServerCard(server: McpServerConfig, status: McpServerStatus?, vm: SettingsViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val connected = status?.connected ?: server.enabled
@@ -344,7 +372,7 @@ private fun McpServerCard(server: McpServerConfig, status: McpServerStatus?, vm:
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(if (connected) colors.neonMint else colors.glassStroke, colors.neonViolet),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = server.name, style = typography.titleMedium, color = colors.textPrimary)
                 Text(text = server.url, style = typography.monoMicro, color = colors.neonViolet)
@@ -364,16 +392,16 @@ private fun McpServerCard(server: McpServerConfig, status: McpServerStatus?, vm:
             accent = colors.neonMint,
         )
         if (server.tools.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             server.tools.forEach { tool ->
-                Column(Modifier.padding(vertical = 2.dp)) {
+                Column(Modifier.padding(vertical = dimens.space2)) {
                     Text(text = "· ${tool.name}", style = typography.monoSmall, color = colors.neonCyan)
                     Text(text = tool.description, style = typography.monoMicro, color = colors.textSecondary)
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(dimens.space6))
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyButton(text = "Изменить", onClick = { vm.editMcp(server.id) }, accent = colors.neonViolet)
             PotsyButton(text = "Удалить", onClick = { vm.removeMcp(server.id) }, accent = colors.danger)
         }

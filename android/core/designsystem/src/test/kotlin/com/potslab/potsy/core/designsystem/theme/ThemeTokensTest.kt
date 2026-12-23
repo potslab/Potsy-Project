@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.sp
 import com.google.common.truth.Truth.assertThat
 import com.potslab.potsy.core.model.AvatarState
 import com.potslab.potsy.core.model.PotsySpace
+import com.potslab.potsy.core.model.RoutingProfile
+import kotlin.math.pow
 import org.junit.Test
 
 class ThemeTokensTest {
@@ -25,12 +27,62 @@ class ThemeTokensTest {
         assertThat(argb(c.neonAmber)).isEqualTo(0xFFFFBC42.toInt())
         assertThat(argb(c.textPrimary)).isEqualTo(0xFFF2F6FF.toInt())
         assertThat(argb(c.textSecondary)).isEqualTo(0xFF9AA6C2.toInt())
-        assertThat(argb(c.textMuted)).isEqualTo(0xFF5B6580.toInt())
+        assertThat(argb(c.textMuted)).isEqualTo(0xFF7682A0.toInt())
         assertThat(argb(c.danger)).isEqualTo(0xFFFF5A6E.toInt())
         // GlassStroke: белый с alpha 0.08–0.14.
         assertThat(c.glassStroke.red).isWithin(1e-3f).of(1f)
         assertThat(c.glassStroke.alpha).isAtLeast(0.08f)
         assertThat(c.glassStroke.alpha).isAtMost(0.14f)
+    }
+
+    /** WCAG 2.1 relative luminance для sRGB-компонент 0..1. */
+    private fun luminance(color: Color): Double {
+        fun channel(v: Float): Double {
+            val c = v.toDouble()
+            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+    }
+
+    private fun contrastRatio(foreground: Color, background: Color): Double {
+        val a = luminance(foreground)
+        val b = luminance(background)
+        val hi = maxOf(a, b)
+        val lo = minOf(a, b)
+        return (hi + 0.05) / (lo + 0.05)
+    }
+
+    private fun blendOver(top: Color, bottom: Color, alpha: Float): Color =
+        Color(
+            red = top.red * alpha + bottom.red * (1 - alpha),
+            green = top.green * alpha + bottom.green * (1 - alpha),
+            blue = top.blue * alpha + bottom.blue * (1 - alpha),
+        )
+
+    @Test
+    fun mutedAndSecondaryText_meetWcagContrastOnAllSurfaces() {
+        val c = PotsyColors()
+        val surfaces =
+            listOf(
+                c.voidBlack,
+                c.obsidianSurface,
+                blendOver(c.glassElevated, c.voidBlack, 0.72f),
+                blendOver(c.glassElevated, c.voidBlack, 0.58f),
+            )
+        for (surface in surfaces) {
+            assertThat(contrastRatio(c.textMuted, surface)).isAtLeast(4.5)
+            assertThat(contrastRatio(c.textSecondary, surface)).isAtLeast(4.5)
+            assertThat(contrastRatio(c.textPrimary, surface)).isAtLeast(4.5)
+        }
+    }
+
+    @Test
+    fun routingAccent_isSingleSourceForProfiles() {
+        val c = PotsyColors()
+        assertThat(c.routingAccent(RoutingProfile.AIR_GAP)).isEqualTo(c.neonMint)
+        assertThat(c.routingAccent(RoutingProfile.HYBRID)).isEqualTo(c.neonAmber)
+        assertThat(c.routingAccent(RoutingProfile.LOCAL_CLOUD)).isEqualTo(c.neonAmber)
+        assertThat(c.routingAccent(RoutingProfile.CLOUD_LOCAL)).isEqualTo(c.neonCyan)
     }
 
     @Test

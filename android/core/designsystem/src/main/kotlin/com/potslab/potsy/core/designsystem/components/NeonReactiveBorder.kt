@@ -118,6 +118,7 @@ fun NeonReactiveBorder(
                     )
                 }
             },
+        propagateMinConstraints = true,
         content = content,
     )
 }

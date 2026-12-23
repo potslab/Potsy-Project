@@ -6,11 +6,21 @@ import android.telecom.CallScreeningService
 import com.potslab.potsy.core.model.CallAction
 import com.potslab.potsy.core.model.CallDirection
 import com.potslab.potsy.core.model.CallMode
+import com.potslab.potsy.core.model.CallParty
 import com.potslab.potsy.core.model.CallSession
 import com.potslab.potsy.core.model.CallState
 import com.potslab.potsy.core.model.ScreeningDecision
 import com.potslab.potsy.core.model.SecretarySettings
 import kotlinx.coroutines.launch
+
+/** Результат фонового лукапа скрининга: вызывающий и занятость календаря. */
+data class ScreeningLookupResult(
+    val party: CallParty,
+    val calendarBusy: Boolean,
+)
+
+/** Бюджет фонового лукапа: система ждёт `respondToCall` до ~5 секунд. */
+const val SCREENING_LOOKUP_BUDGET_MS: Long = 2_000L
 
 /**
  * Реальный Режим B (SIM): системный `CallScreeningService` (роль ROLE_CALL_SCREENING).
@@ -36,14 +46,23 @@ class PotsyCallScreeningService : CallScreeningService() {
         }
 
         val number = runCatching { callDetails.handle?.schemeSpecificPart }.getOrNull()?.takeIf { it.isNotBlank() }
-        val party = ContactsResolver.resolveParty(applicationContext, number)
+        // Лукап контактов и календаря — на фоне с общим бюджетом, чтобы уложиться в ~5 с на respondToCall.
+        val fallback = ScreeningLookupResult(CallParty(name = number ?: "Неизвестный номер", number = number), calendarBusy = false)
+        val lookup =
+            lookupWithTimeout(SCREENING_LOOKUP_BUDGET_MS, fallback) {
+                ScreeningLookupResult(
+                    party = ContactsResolver.resolveParty(applicationContext, number),
+                    calendarBusy = CalendarBusyChecker.isBusy(applicationContext),
+                )
+            }
+        val party = lookup.party
         val gateway = TelephonyRuntime.gatewayOrNull()
         val settings = gateway?.secretarySettings?.value ?: SecretarySettings()
         val stored = ScreeningPolicyStore(applicationContext).load()
         val policy =
             stored.copy(
                 busyAutoAnswerEnabled = settings.busyAutoAnswerEnabled,
-                calendarBusy = CalendarBusyChecker.isBusy(applicationContext),
+                calendarBusy = lookup.calendarBusy,
             )
         val outcome = ScreeningRuleEngine.decide(number, knownContact = party.contactId != null, policy = policy)
         respondToCall(callDetails, buildResponse(outcome.response))

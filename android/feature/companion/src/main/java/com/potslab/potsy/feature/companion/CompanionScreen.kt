@@ -22,7 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
 import com.potslab.potsy.core.designsystem.components.PotsyButton
@@ -54,8 +55,9 @@ fun CompanionScreen(
     state: CompanionUiState,
     vm: CompanionViewModel,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.lg, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
@@ -85,9 +87,9 @@ fun CompanionScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Компаньон", style = typography.headlineMedium, color = colors.textPrimary)
                 Text(
@@ -116,9 +118,9 @@ fun CompanionScreen(
         val device = state.device
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonCyan)) {
             Text(text = "УСТРОЙСТВО", style = typography.monoMicro, color = colors.neonMint)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             if (device != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     Column(Modifier.weight(1f)) {
                         Text(text = device.name, style = typography.titleMedium, color = colors.textPrimary)
                         Text(
@@ -141,15 +143,15 @@ fun CompanionScreen(
                     }
                     PotsyBadge(text = "ПОДКЛЮЧЁН", color = colors.neonMint)
                 }
-                Spacer(Modifier.height(8.dp))
-                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(dimens.sm))
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     PotsyButton(text = "Найти устройство", onClick = vm::findDevice, accent = colors.neonCyan, filled = true)
                     PotsyButton(text = "OTA", onClick = vm::requestOtaInfo, accent = colors.neonViolet)
                     PotsyButton(text = "Отвязать", onClick = vm::forgetDevice, accent = colors.danger)
                     PotsyButton(text = "Перезагрузить", onClick = vm::rebootDevice, accent = colors.neonAmber)
                 }
                 state.otaInfo?.let { ota ->
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(dimens.space6))
                     Text(
                         text = "OTA: версия ${ota.fw ?: "—"} · слот ${ota.slot ?: "—"} · свободно ${(ota.free ?: 0) / 1024} КБ",
                         style = typography.monoMicro,
@@ -171,7 +173,7 @@ fun CompanionScreen(
             accent = colors.neonMint,
         )
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.neonAmber)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 PotsyButton(
                     text = if (state.pairingMode) "Выключить режим привязки" else "Включить режим привязки",
                     onClick = { if (state.pairingMode) vm.cancelPairingMode() else startPairingWithPermissions() },
@@ -185,14 +187,14 @@ fun CompanionScreen(
                 )
             }
             if (state.pairingMode) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(dimens.sm))
                 Text(
                     text = "Введите код с экрана устройства",
                     style = typography.bodyMedium,
                     color = colors.textPrimary,
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(dimens.space6))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                     PotsyTextField(
                         value = state.pairingCode,
                         onValueChange = vm::updatePairingCode,
@@ -203,7 +205,7 @@ fun CompanionScreen(
                     )
                     PotsyButton(text = "Подтвердить", onClick = vm::submitPairingCode, accent = colors.neonMint, filled = true)
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(dimens.xs))
                 Text(
                     text = "Тот же код вводится в системном диалоге сопряжения Android (LE Secure Connections).",
                     style = typography.monoMicro,
@@ -218,7 +220,7 @@ fun CompanionScreen(
             accent = colors.neonCyan,
         )
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonCyan, colors.neonViolet)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 PotsyButton(
                     text = if (state.scanning) "Поиск…" else "Искать устройства",
                     onClick = vm::startScan,
@@ -232,12 +234,12 @@ fun CompanionScreen(
                     color = colors.textSecondary,
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             state.scanResults.forEach { candidate ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = dimens.xs),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(dimens.sm),
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(text = candidate.name, style = typography.bodyMedium, color = colors.textPrimary)
@@ -261,8 +263,8 @@ fun CompanionScreen(
             }
             val target = state.pairingTargetId
             if (target != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(dimens.sm))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                     PotsyTextField(
                         value = state.pairingCode,
                         onValueChange = vm::updatePairingCode,
@@ -284,14 +286,14 @@ fun CompanionScreen(
         )
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonAmber, colors.neonMint)) {
             Text(text = "ПРОФИЛЬ КНОПОК", style = typography.monoMicro, color = colors.neonAmber)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             PotsyOptionRow(
                 options = CompanionButtonProfile.entries.map { it.label },
                 selectedIndex = CompanionButtonProfile.entries.indexOf(state.buttonProfile),
                 onSelect = vm::selectButtonProfileByIndex,
                 accent = colors.neonAmber,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             CompanionButton.entries.forEach { button ->
                 Text(
                     text = "Кнопка ${button.label} → ${state.buttonActions[button]?.label ?: "—"}",
@@ -305,7 +307,7 @@ fun CompanionScreen(
                     accent = colors.neonCyan,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             PotsySliderRow(
                 label = "Яркость экрана",
                 value = state.brightness.toFloat(),
@@ -332,7 +334,7 @@ fun CompanionScreen(
 
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonPulseMagenta, colors.neonAmber)) {
             Text(text = "УВЕДОМЛЕНИЯ НА УСТРОЙСТВЕ", style = typography.monoMicro, color = colors.neonPulseMagenta)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             PotsyWrapRow {
                 PotsyButton(
                     text = "Показать звонок на устройстве",
@@ -357,6 +359,7 @@ fun CompanionScreen(
 
 @Composable
 private fun PreviewCard(state: CompanionUiState) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val preview = state.preview
@@ -367,13 +370,13 @@ private fun PreviewCard(state: CompanionUiState) {
         borderColors = listOf(colors.neonCyan, colors.neonViolet),
         active = true,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Text(text = "ЖИВОЕ ПРЕВЬЮ ЭКРАНА 240×240", style = typography.monoMicro, color = colors.neonCyan, modifier = Modifier.weight(1f))
             PotsyBadge(text = "экран: ${preview.screen}", color = colors.neonViolet)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Spacer(Modifier.height(dimens.sm))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.md)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dimens.space2)) {
                 Text(text = clockText, style = typography.displayLarge.copy(color = colors.neonCyan), color = colors.neonCyan)
                 Text(text = preview.title, style = typography.titleMedium, color = colors.textPrimary)
                 preview.subtitle?.let { subtitle ->
@@ -385,13 +388,13 @@ private fun PreviewCard(state: CompanionUiState) {
                 preview.callParty?.let { party ->
                     PotsyBadge(text = "ЗВОНОК: $party · ${preview.callState?.name ?: "RINGING"}", color = colors.neonPulseMagenta)
                 }
-                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     PotsyBadge(text = "аватар: ${preview.avatar.name}", color = avatarColor(preview.avatar, colors))
                     if (preview.stickerBadge > 0) PotsyBadge(text = "стикеры: ${preview.stickerBadge}", color = colors.neonAmber)
                     if (preview.unreadBadge > 0) PotsyBadge(text = "непрочитано: ${preview.unreadBadge}", color = colors.neonViolet)
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.End) {
+            Column(verticalArrangement = Arrangement.spacedBy(dimens.xs), horizontalAlignment = Alignment.End) {
                 PotsyBadge(text = "батарея ${preview.batteryPct}%", color = if (preview.batteryPct > 30) colors.neonMint else colors.danger)
                 PotsyBadge(text = "буфер ${state.device?.bufferBytes?.div(1024) ?: 0} КБ", color = colors.neonCyan)
                 PotsyBadge(text = "fw ${preview.firmwareVersion}", color = colors.neonViolet)
@@ -399,7 +402,7 @@ private fun PreviewCard(state: CompanionUiState) {
             }
         }
         preview.lastChatText?.let { chat ->
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(text = "Последний чат: $chat", style = typography.monoMicro, color = colors.textSecondary)
         }
     }

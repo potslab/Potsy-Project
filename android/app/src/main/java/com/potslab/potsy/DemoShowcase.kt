@@ -35,14 +35,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
 import com.potslab.potsy.core.designsystem.avatar.ParticleBudget
 import com.potslab.potsy.core.designsystem.components.AudioReactiveSimulator
 import com.potslab.potsy.core.designsystem.components.AudioWaveform
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.HudStatus
 import com.potslab.potsy.core.designsystem.components.HudStatusBar
-import com.potslab.potsy.core.designsystem.components.HudTone
 import com.potslab.potsy.core.designsystem.components.MarkdownLite
 import com.potslab.potsy.core.designsystem.components.MorphingCommandDock
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
@@ -60,6 +59,7 @@ import com.potslab.potsy.core.designsystem.theme.isSystemReducedMotion
 import com.potslab.potsy.core.model.AudioLevel
 import com.potslab.potsy.core.model.AvatarState
 import com.potslab.potsy.core.model.PotsySpace
+import com.potslab.potsy.core.model.RoutingProfile
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -112,6 +112,7 @@ fun DemoApp() {
 
 @Composable
 fun DemoShowcase(reduced: Boolean, onReducedChange: (Boolean) -> Unit) {
+    val dimens = LocalPotsyDimens.current
     var currentSpace by remember { mutableStateOf(PotsySpace.CORE) }
     var avatarState by remember { mutableStateOf(AvatarState.IDLE) }
     var simulate by remember { mutableStateOf(false) }
@@ -136,7 +137,7 @@ fun DemoShowcase(reduced: Boolean, onReducedChange: (Boolean) -> Unit) {
             batteryPercent = 74,
             esp32Linked = true,
             recording = avatarState == AvatarState.AMBIENT_REC || avatarState == AvatarState.CALL_ACTIVE,
-            routing = HudTone.LOCAL,
+            routingProfile = RoutingProfile.AIR_GAP,
         )
 
     Box(Modifier.fillMaxSize()) {
@@ -185,7 +186,7 @@ fun DemoShowcase(reduced: Boolean, onReducedChange: (Boolean) -> Unit) {
             modifier =
                 Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 24.dp),
+                    .padding(bottom = dimens.xl),
             pttActive = pttActive,
             onPttPress = {
                 pttActive = true
@@ -210,21 +211,22 @@ fun DemoShowcase(reduced: Boolean, onReducedChange: (Boolean) -> Unit) {
             modifier =
                 Modifier.align(Alignment.BottomStart)
                     .navigationBarsPadding()
-                    .padding(start = 16.dp, bottom = 6.dp),
+                    .padding(start = dimens.lg, bottom = dimens.space6),
         )
     }
 }
 
 @Composable
 private fun PageColumn(content: @Composable () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val scroll = rememberScrollState()
     Column(
         modifier =
             Modifier.fillMaxSize()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .verticalScroll(scroll)
-                .padding(top = 84.dp, start = 16.dp, end = 16.dp, bottom = 148.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(top = dimens.coreContentTop, start = dimens.lg, end = dimens.lg, bottom = dimens.screenBottomInset),
+        verticalArrangement = Arrangement.spacedBy(dimens.lg),
     ) {
         content()
     }
@@ -242,16 +244,17 @@ private fun CoreDemoPage(
     reduced: Boolean,
     onReducedChange: (Boolean) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PageColumn {
         // Место под hero-аватар: центр 0.30·H, бокс 280dp (низ ~0.30·H + 140dp),
         // плюс statusBars inset и 84dp шапки — отступ согласован с bounds hero.
-        Spacer(Modifier.height(340.dp))
+        Spacer(Modifier.height(dimens.heroSpacerHeight))
 
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(dimens.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (state in AvatarState.entries) {
@@ -259,11 +262,11 @@ private fun CoreDemoPage(
                 val accent = colors.semanticAccent(state)
                 Box(
                     modifier =
-                        Modifier.clip(RoundedCornerShape(999.dp))
+                        Modifier.clip(RoundedCornerShape(dimens.radiusPill))
                             .background(if (selected) accent.copy(alpha = 0.18f) else Color.Transparent)
-                            .border(1.dp, if (selected) accent else colors.glassStroke, RoundedCornerShape(999.dp))
+                            .border(dimens.borderThin, if (selected) accent else colors.glassStroke, RoundedCornerShape(dimens.radiusPill))
                             .clickable { onAvatarStateChange(state) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = dimens.md, vertical = dimens.sm),
                 ) {
                     Text(
                         text = state.name,
@@ -295,10 +298,10 @@ private fun CoreDemoPage(
                 }
                 Box(
                     modifier =
-                        Modifier.clip(RoundedCornerShape(999.dp))
-                            .border(1.dp, colors.neonAmber, RoundedCornerShape(999.dp))
+                        Modifier.clip(RoundedCornerShape(dimens.radiusPill))
+                            .border(dimens.borderThin, colors.neonAmber, RoundedCornerShape(dimens.radiusPill))
                             .clickable { onReducedChange(!reduced) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = dimens.md, vertical = dimens.sm),
                 ) {
                     Text(
                         text = if (reduced) "Вкл" else "Выкл",
@@ -307,7 +310,7 @@ private fun CoreDemoPage(
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             val tier = ParticleBudget.detectTier()
             Text(
                 text =
@@ -328,18 +331,19 @@ private fun CoreDemoPage(
 
 @Composable
 private fun NoteCard() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     var lastLink by remember { mutableStateOf<String?>(null) }
     GlassCard(Modifier.fillMaxWidth()) {
         Text("MarkdownLite", style = typography.titleMedium, color = colors.textPrimary)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         MarkdownLite(
             markdown = DEMO_NOTE,
             onWikiLinkClick = { target -> lastLink = target },
         )
         lastLink?.let { target ->
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             Text(
                 text = "Открыт wikilink: $target",
                 style = typography.monoSmall,
@@ -351,6 +355,7 @@ private fun NoteCard() {
 
 @Composable
 private fun RecordingCard() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     var progress by remember { mutableFloatStateOf(0.42f) }
@@ -364,11 +369,11 @@ private fun RecordingCard() {
                     color = colors.neonMint,
                 )
             }
-            SignalRing(progress = 0.74f, modifier = Modifier.size(44.dp), pulsing = true) {
-                PotsyGlyphIcon(PotsyGlyph.RECORD, colors.neonPulseMagenta, Modifier.size(14.dp))
+            SignalRing(progress = 0.74f, modifier = Modifier.size(dimens.signalRingLarge), pulsing = true) {
+                PotsyGlyphIcon(PotsyGlyph.RECORD, colors.neonPulseMagenta, Modifier.size(dimens.space14))
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(dimens.md))
         AudioWaveform(
             amplitudes = DEMO_AMPLITUDES,
             progress = progress,
@@ -381,7 +386,7 @@ private fun RecordingCard() {
                     WaveformSpeakerSegment(0.62f, 1.0f, colors.neonMint),
                 ),
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Text(
             text = "Позиция: ${(progress * 100).toInt()}% — тап/драг по waveform",
             style = typography.monoMicro,
@@ -392,13 +397,14 @@ private fun RecordingCard() {
 
 @Composable
 private fun TabsCard() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     var tab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Саммари", "Транскрипт", "Стикеры")
     GlassCard(Modifier.fillMaxWidth()) {
         NeonTabRow(tabs = tabs, selectedIndex = tab, onSelect = { tab = it })
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(dimens.md))
         val body =
             when (tab) {
                 0 -> "Курьер подтвердил доставку к 15:30; пользователю нужен стикер-напоминание."
@@ -411,13 +417,14 @@ private fun TabsCard() {
 
 @Composable
 private fun PulseDemoPage() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PageColumn {
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(dimens.signalRingLarge))
         GlassCard(Modifier.fillMaxWidth(), active = true) {
             Text("Итоги дня", style = typography.titleMedium, color = colors.textPrimary)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(
                 text = "5 записей · 18 стикеров · 2 обещания · фокус вечера — доставка",
                 style = typography.bodyMedium,
@@ -426,7 +433,7 @@ private fun PulseDemoPage() {
         }
         GlassCard(Modifier.fillMaxWidth()) {
             Text("Новые стикеры", style = typography.titleMedium, color = colors.textPrimary)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(
                 text = "TASK · Напомнить за 15 минут\nPROMISE · Подтвердить время доставки",
                 style = typography.monoSmall,
@@ -443,8 +450,8 @@ private fun PulseDemoPage() {
                         color = colors.textSecondary,
                     )
                 }
-                SignalRing(progress = 0.65f, modifier = Modifier.size(42.dp), color = colors.neonViolet) {
-                    PotsyGlyphIcon(PotsyGlyph.PULSE, colors.neonViolet, Modifier.size(14.dp))
+                SignalRing(progress = 0.65f, modifier = Modifier.size(dimens.signalRingMedium), color = colors.neonViolet) {
+                    PotsyGlyphIcon(PotsyGlyph.PULSE, colors.neonViolet, Modifier.size(dimens.space14))
                 }
             }
         }
@@ -453,6 +460,7 @@ private fun PulseDemoPage() {
 
 @Composable
 private fun StickersDemoPage() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val items =
@@ -463,16 +471,16 @@ private fun StickersDemoPage() {
             Triple("NOTE_IDEA", "Вечерняя доставка", colors.neonViolet),
         )
     PageColumn {
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(dimens.signalRingLarge))
         for ((type, text, accent) in items) {
             GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(accent, accent.copy(alpha = 0.4f))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(type, style = typography.monoMicro, color = accent)
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(dimens.xs))
                         Text(text, style = typography.bodyMedium, color = colors.textPrimary)
                     }
-                    SignalRing(progress = 0.86f, modifier = Modifier.size(34.dp), color = accent)
+                    SignalRing(progress = 0.86f, modifier = Modifier.size(dimens.signalRingSmall), color = accent)
                 }
             }
         }
@@ -481,13 +489,14 @@ private fun StickersDemoPage() {
 
 @Composable
 private fun VaultDemoPage() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PageColumn {
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(dimens.signalRingLarge))
         GlassCard(Modifier.fillMaxWidth(), active = true) {
             Text("Vault · Daily/2026-12-21.md", style = typography.monoSmall, color = colors.textSecondary)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             MarkdownLite(markdown = DEMO_NOTE, onWikiLinkClick = {})
         }
     }
@@ -495,11 +504,12 @@ private fun VaultDemoPage() {
 
 @Composable
 private fun LinkDemoPage() {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     var tab by remember { mutableIntStateOf(0) }
     PageColumn {
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(dimens.signalRingLarge))
         GlassCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -510,7 +520,7 @@ private fun LinkDemoPage() {
                         color = colors.neonMint,
                     )
                 }
-                SignalRing(progress = 0.74f, modifier = Modifier.size(48.dp), color = colors.neonMint) {
+                SignalRing(progress = 0.74f, modifier = Modifier.size(dimens.touchTarget), color = colors.neonMint) {
                     Text("74%", style = typography.monoMicro, color = colors.neonMint)
                 }
             }
@@ -522,7 +532,7 @@ private fun LinkDemoPage() {
                 onSelect = { tab = it },
                 accent = colors.neonAmber,
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(dimens.md))
             Text(
                 text =
                     when (tab) {

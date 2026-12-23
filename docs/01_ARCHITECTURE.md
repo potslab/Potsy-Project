@@ -158,10 +158,9 @@ Room: `PotsyDatabase` (version 2, `exportSchema = true`, схемы `core/databa
 `tool_calls`, `call_sessions`, `call_transcript_segments`, `scheduled_calls`, `vault_nodes`,
 `vault_edges`, `embeddings`, `companions`, `model_configs`, `mcp_servers`, `network_log`, `daily_digests`.
 FTS5-таблицы: `transcript_fts`, `vault_fts`. Векторы: таблица `embeddings` (BLOB float32).
-Миграция `PotsyMigrations.MIGRATION_1_2` (добавляет `pinned` в `recording_sessions` и таблицу
-`scheduled_calls`) и тесты `MigrationTestHelper` (`Migration1To2Test`, `FtsIndexInstrumentedTest`) —
-в `core/database/src/androidTest`. Деталь схемы и дефект с `pinned` — `docs/03` и
-`docs/reviews/DOCS_ALIGNMENT.md`.
+Миграция `PotsyMigrations.MIGRATION_1_2` (таблица `scheduled_calls` + FTS; D-1 закрыт —
+DDL `pinned` удалён) и тесты `MigrationTestHelper` (`Migration1To2Test` валидирует схему через
+`runMigrationsAndValidate`, `FtsIndexInstrumentedTest`) — в `core/database/src/androidTest`.
 
 ### 3.5. `:core:designsystem`
 Токены `PotsyColors`/`PotsyTypography`/`PotsyDimens`/`PotsyShapes`, `PotsyTheme`,

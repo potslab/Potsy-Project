@@ -61,6 +61,12 @@ interface TelephonyGateway {
     /** Демо-симуляция входящего звонка доступна только mock-шлюзу (в prod — реальный CallScreeningService). */
     val supportsIncomingSimulation: Boolean get() = false
 
+    /** Доступен ли движок Режима A (VoIP/SIP) в этой сборке: false → UI disabled + причина. */
+    val supportsVoipEngine: Boolean get() = false
+
+    /** Доступен ли плагин-мост Режима C в этой сборке. */
+    val supportsPluginTelephony: Boolean get() = false
+
     /** Перечитать роли и runtime-разрешения (после системного запроса из UI). */
     fun refreshRoleState() {}
 

@@ -16,6 +16,7 @@ import com.potslab.potsy.core.model.CompanionButton
 import com.potslab.potsy.core.model.CompanionButtonAction
 import com.potslab.potsy.core.model.CompanionButtonProfile
 import com.potslab.potsy.core.model.CompanionDevice
+import com.potslab.potsy.core.model.CompanionGesture
 import com.potslab.potsy.core.model.CompanionLinkState
 import com.potslab.potsy.core.model.CompanionScreenPreview
 import com.potslab.potsy.core.model.OtaCtrlFrame
@@ -316,10 +317,26 @@ class CompanionViewModel(
 
 internal fun describeEvent(event: BleEvent): String =
     when (event) {
-        is BleEvent.Button -> "Кнопка ${event.button.label} · ${event.gesture.name} · #${event.seq}"
+        is BleEvent.Button ->
+            "Кнопка ${event.button.label} · ${
+                when (event.gesture) {
+                    CompanionGesture.CLICK -> "клик"
+                    CompanionGesture.DOUBLE -> "двойной клик"
+                    CompanionGesture.LONG -> "долгое нажатие"
+                    CompanionGesture.HOLD_START -> "удержание"
+                    CompanionGesture.HOLD_RELEASE -> "отпущено"
+                }
+            } · #${event.seq}"
         is BleEvent.CallAction -> "Звонок: ${event.action}"
         is BleEvent.StickerAction -> "Стикер ${event.stickerId ?: "—"}: ${event.action}"
-        is BleEvent.PttFrame -> "PTT: ${event.state.name}"
+        is BleEvent.PttFrame ->
+            "PTT: ${
+                when (event.state) {
+                    com.potslab.potsy.core.model.PttState.START -> "нажатие"
+                    com.potslab.potsy.core.model.PttState.STOP -> "отпущено"
+                    com.potslab.potsy.core.model.PttState.CANCEL -> "отменено"
+                }
+            }"
         is BleEvent.ChatFromDevice -> "Чат: ${event.text.take(40)}"
         is BleEvent.Paired -> "Спаривание: код ${event.code}"
         is BleEvent.Connected -> "Подключено: ${event.deviceId ?: "—"}"

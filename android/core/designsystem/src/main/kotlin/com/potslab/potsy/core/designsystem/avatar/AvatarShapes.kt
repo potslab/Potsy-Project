@@ -157,11 +157,15 @@ object AvatarShapes {
         out[2] = (sin(phi) * s * rr).toFloat()
     }
 
+    /**
+     * Тор-кольцо в плоскости XY (ось кольца — Z): камера смотрит вдоль Z, поэтому проекция
+     * читается кольцом, а не вырождается в горизонтальную полосу (docs/02 §3.1, P1-1).
+     */
     fun torusPoint(u: Double, v: Double, majorR: Double, minorR: Double, out: FloatArray) {
         val tube = majorR + minorR * cos(v)
         out[0] = (tube * cos(u)).toFloat()
-        out[1] = (minorR * sin(v)).toFloat()
-        out[2] = (tube * sin(u)).toFloat()
+        out[1] = (tube * sin(u)).toFloat()
+        out[2] = (minorR * sin(v)).toFloat()
     }
 
     fun icosahedronVertices(): List<DoubleArray> = ICO_VERTS

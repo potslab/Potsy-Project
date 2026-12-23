@@ -17,7 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.AudioWaveform
 import com.potslab.potsy.core.designsystem.components.GlassCard
@@ -66,8 +67,9 @@ fun RecordingDetailScreen(
     onExport: () -> Unit,
     onRetranscribe: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.xl, bottom = DefaultPotsyDimens.xl),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
@@ -79,9 +81,9 @@ fun RecordingDetailScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.space14),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyButton(text = "← Назад", onClick = onBack, accent = colors.textSecondary)
             Column(Modifier.weight(1f)) {
                 Text(
@@ -173,6 +175,7 @@ private fun PlayerCard(
     onTogglePlay: () -> Unit,
     onSeek: (Float) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val durationMs = detail.session.durationMs.coerceAtLeast(1L)
@@ -195,7 +198,7 @@ private fun PlayerCard(
         borderColors = listOf(colors.neonCyan, colors.neonViolet),
         active = true,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space10)) {
             PotsyButton(
                 text = if (state.playing) "Пауза" else "Слушать",
                 onClick = onTogglePlay,
@@ -218,17 +221,17 @@ private fun PlayerCard(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(dimens.space10))
         AudioWaveform(
             amplitudes = detail.session.waveform,
             modifier = Modifier.fillMaxWidth(),
             progress = state.progress,
-            height = 72.dp,
+            height = dimens.detailTabHeight,
             playedColor = colors.neonCyan,
             speakerSegments = segments,
             onSeek = onSeek,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf(0.0f, 0.25f, 0.5f, 0.75f, 1.0f).forEach { fraction ->
                 Text(
@@ -244,6 +247,7 @@ private fun PlayerCard(
 
 @Composable
 private fun SummaryTab(detail: RecordingDetail, state: RecordingDetailUiState) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonViolet, colors.neonCyan)) {
@@ -251,34 +255,34 @@ private fun SummaryTab(detail: RecordingDetail, state: RecordingDetailUiState) {
             Text(text = "САММАРИ", style = typography.monoMicro, color = colors.neonViolet, modifier = Modifier.weight(1f))
             PotsyBadge(text = detail.session.source.name, color = colors.neonCyan)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Text(
             text = detail.summary.summary,
             style = typography.bodyMedium,
             color = colors.textPrimary,
         )
         if (state.summaryOverride != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(text = state.summaryOverride, style = typography.monoMicro, color = colors.neonMint)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(dimens.space10))
         detail.summary.bullets.forEach { bullet ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 Text(text = "◆", style = typography.monoMicro, color = colors.neonCyan)
                 Text(text = bullet, style = typography.bodyMedium, color = colors.textSecondary, modifier = Modifier.weight(1f))
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
         }
         if (detail.summary.actionItems.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             Text(text = "ДЕЙСТВИЯ", style = typography.monoMicro, color = colors.neonAmber)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             detail.summary.actionItems.forEach { item ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                     Text(text = "→", style = typography.monoSmall, color = colors.neonAmber)
                     Text(text = item, style = typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(dimens.xs))
             }
         }
     }
@@ -297,6 +301,7 @@ private fun TranscriptTab(
     onCancelLink: () -> Unit,
     onLinkContact: (String, Contact) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val durationMs = detail.session.durationMs.coerceAtLeast(1L)
@@ -332,11 +337,11 @@ private fun TranscriptTab(
             val accent = speakerColor(segment.speaker.role, colors)
             val active =
                 state.progress * durationMs >= segment.startMs && state.progress * durationMs < segment.endMs
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(dimens.xs)) {
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { onSeek((segment.startMs.toFloat() / durationMs).coerceIn(0f, 1f)) },
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(dimens.sm),
                 ) {
                     Text(
                         text = Formatters.formatDuration(segment.startMs),
@@ -358,7 +363,7 @@ private fun TranscriptTab(
                     color = colors.textPrimary,
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(dimens.space10))
         }
     }
 }
@@ -375,13 +380,14 @@ private fun SpeakerRow(
     onCancelLink: () -> Unit,
     onLinkContact: (String, Contact) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val accent = speakerColor(speaker.role, colors)
     val linkedContactId = state.linkedContacts[speaker.name]
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PotsyBadge(text = speaker.role.name, color = accent)
+    Column(verticalArrangement = Arrangement.spacedBy(dimens.space6), modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
+            PotsyBadge(text = speaker.role.label, color = accent)
             Text(
                 text = speaker.name,
                 style = typography.bodyMedium,
@@ -392,7 +398,7 @@ private fun SpeakerRow(
                 PotsyBadge(text = "контакт ✓", color = colors.neonMint)
             }
         }
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyChip(
                 text = "✎ Имя",
                 selected = state.renamingSpeaker == speaker.name,
@@ -426,7 +432,7 @@ private fun SpeakerRow(
                     color = colors.textSecondary,
                 )
             } else {
-                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     state.contacts.take(5).forEach { contact ->
                         PotsyChip(
                             text = contact.name,
@@ -439,11 +445,12 @@ private fun SpeakerRow(
             }
         }
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(dimens.space6))
 }
 
 @Composable
 private fun StickersTab(detail: RecordingDetail, state: RecordingDetailUiState) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     if (detail.stickers.isEmpty()) {
@@ -462,7 +469,7 @@ private fun StickersTab(detail: RecordingDetail, state: RecordingDetailUiState) 
             modifier = Modifier.fillMaxWidth(),
             borderColors = listOf(accent, accent.copy(alpha = 0.4f)),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 PotsyBadge(text = sticker.type.name, color = accent)
                 Text(
                     text = "уверенность ${(sticker.confidence * 100).toInt()}%",
@@ -480,7 +487,7 @@ private fun StickersTab(detail: RecordingDetail, state: RecordingDetailUiState) 
                         },
                 )
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             Text(text = sticker.title, style = typography.bodyMedium, color = colors.textPrimary)
             if (sticker.subtitle.isNotBlank()) {
                 Text(text = sticker.subtitle, style = typography.monoMicro, color = colors.textSecondary)
@@ -500,6 +507,7 @@ private fun ActionCard(
     onExport: () -> Unit,
     onRetranscribe: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
@@ -507,14 +515,14 @@ private fun ActionCard(
         borderColors = listOf(colors.neonPulseMagenta, colors.neonCyan),
     ) {
         Text(text = "ДЕЙСТВИЯ С ЗАПИСЬЮ", style = typography.monoMicro, color = colors.neonPulseMagenta)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyButton(
             text = "Спросить агента об этой встрече",
             onClick = onAskAgent,
             accent = colors.neonPulseMagenta,
             filled = true,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyButton(
             text = "Экспорт в Obsidian",
             onClick = onExport,
@@ -522,7 +530,7 @@ private fun ActionCard(
             filled = state.exported,
             glyph = if (state.exported) com.potslab.potsy.core.designsystem.components.PotsyGlyph.CHECK else null,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyButton(
             text =
                 when {
@@ -536,7 +544,7 @@ private fun ActionCard(
             filled = !state.retranscribed,
         )
         if (state.retranscribing) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(
                 text = "GigaAM-v4 RNN-T (int8) · локально · ${detail.segments.size} сегментов",
                 style = typography.monoMicro,
@@ -544,7 +552,7 @@ private fun ActionCard(
             )
         }
         if (state.message != null && !state.retranscribed) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(text = state.message, style = typography.monoMicro, color = colors.neonMint)
         }
     }

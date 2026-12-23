@@ -45,6 +45,10 @@ data class TelephonyUiState(
     val sipPassword: String = "",
     val ttsVoice: String = "ru_irina_medium",
     val sttVariant: String = "gigaam-v4-ctc-int8",
+    val voipEngineAvailable: Boolean = true,
+    val pluginEngineAvailable: Boolean = true,
+    val allowedData: Set<String> = CallPreviewOptions.DEFAULT_ALLOWED_DATA,
+    val callLimitIndex: Int = CallPreviewOptions.DEFAULT_LIMIT_INDEX,
     val simRestrictionsAck: Boolean = false,
     val busyEnabled: Boolean = false,
     val greetingDraft: String = "",
@@ -71,7 +75,9 @@ data class TelephonyUiState(
         val UNKNOWN_POLICY_OPTIONS = listOf("Пропускать (обычный звонок)", "Приглушать (тихий ринг)", "Отклонять", "Пропуск без уведомления")
         val TTS_VOICES = listOf("ru_irina_medium", "ru_dmitry_medium", "ru_openvoice_high", "cloud:alloy")
         val STT_VARIANTS = listOf("gigaam-v4-ctc-int8", "gigaam-v4-rnnt-int8", "gigaam-v4-multilingual-v2")
-        val WHEN_OPTIONS = listOf("15 мин", "30 мин", "1 час", "2 часа", "Завтра 10:00")
+        val TTS_LABELS = TTS_VOICES.map(::ttsHumanLabel)
+        val STT_LABELS = STT_VARIANTS.map(::sttHumanLabel)
+        val WHEN_OPTIONS = listOf("Через 15 мин", "Через 30 мин", "Через 1 час", "Через 2 часа", "Завтра 10:00")
         val WHEN_MINUTES = listOf(15L, 30L, 60L, 120L, 24L * 60L)
         val REPEAT_OPTIONS = listOf("Один раз", "Ежедневно", "По будням", "Еженедельно")
         val REPEAT_RULES = listOf<String?>(null, "daily", "weekdays", "weekly")
@@ -110,6 +116,8 @@ class TelephonyViewModel(
             it.copy(
                 screeningPolicy = policyStorage.load(),
                 supportsSimulation = gateway.supportsIncomingSimulation,
+                voipEngineAvailable = gateway.supportsVoipEngine,
+                pluginEngineAvailable = gateway.supportsPluginTelephony,
             )
         }
         gateway.refreshRoleState()
@@ -228,6 +236,20 @@ class TelephonyViewModel(
         TelephonyUiState.STT_VARIANTS.getOrNull(index)?.let { variant -> _ui.update { it.copy(sttVariant = variant) } }
     }
 
+    /** Чип «Разрешённые данные» в предпросмотре звонка: что агенту можно озвучивать. */
+    fun toggleAllowedData(label: String) {
+        _ui.update { state ->
+            val next = if (label in state.allowedData) state.allowedData - label else state.allowedData + label
+            state.copy(allowedData = next)
+        }
+    }
+
+    fun setCallLimitByIndex(index: Int) {
+        if (index in CallPreviewOptions.LIMIT_LABELS.indices) {
+            _ui.update { it.copy(callLimitIndex = index) }
+        }
+    }
+
     fun setSimRestrictionsAck(ack: Boolean) {
         _ui.update { it.copy(simRestrictionsAck = ack) }
     }
@@ -315,14 +337,16 @@ class TelephonyViewModel(
         val preview = _ui.value.outgoingPreview ?: return
         viewModelScope.launch {
             // Прод-заглушка движка Режима A кидает NotImplementedError: не выпускаем его
-            // из viewModelScope (иначе краш Main), а показываем ошибку в UI.
+            // из viewModelScope (иначе краш Main), а показываем пользовательскую причину.
             val result =
                 try {
                     repository.confirmCall(preview.id)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: NotImplementedError) {
+                    AppResult.Error("VoIP-звонки в этой сборке недоступны — подключим движок позже")
                 } catch (e: Throwable) {
-                    AppResult.Error(e.message ?: "Движок звонка не подключён")
+                    AppResult.Error(e.message ?: "Не удалось начать звонок — попробуйте ещё раз")
                 }
             when (result) {
                 is AppResult.Success ->
@@ -414,7 +438,7 @@ class TelephonyViewModel(
 
     fun simulateIncomingCall() {
         if (!_ui.value.supportsSimulation) {
-            _ui.update { it.copy(message = "В prod входящие звонки приходят из системного CallScreeningService") }
+            _ui.update { it.copy(message = "Входящие звонки обрабатывает системный скрининг звонков") }
             return
         }
         viewModelScope.launch {

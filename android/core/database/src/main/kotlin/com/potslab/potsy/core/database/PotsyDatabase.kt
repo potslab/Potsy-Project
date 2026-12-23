@@ -44,7 +44,8 @@ import com.potslab.potsy.core.database.entity.VaultNodeEntity
 /**
  * Единственная Room-БД приложения. Версия 2, схемы экспортируются в
  * `core/database/schemas/com.potslab.potsy.core.database.PotsyDatabase/` (1.json, 2.json).
- * Миграция 1→2: колонка `recording_sessions.pinned` и таблица `scheduled_calls`.
+ * Миграция 1→2: таблица `scheduled_calls`; `recording_sessions` не меняется
+ * (D-1: `pinned` удалён из DDL, схема 2.json совпадает с сущностью).
  *
  * Открывается на bundled SQLite ([BundledSQLiteDriver]): системный SQLite Android
  * (3.39 на API 34) собран без модуля fts5, поэтому FTS5-таблицы `transcript_fts`

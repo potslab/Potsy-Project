@@ -15,7 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
@@ -48,8 +49,9 @@ fun AiHubScreen(
     state: AiHubUiState,
     vm: AiHubViewModel,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.lg, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
@@ -60,9 +62,9 @@ fun AiHubScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "AI Hub", style = typography.headlineMedium, color = colors.textPrimary)
                 Text(
@@ -96,6 +98,7 @@ fun AiHubScreen(
 
 @Composable
 private fun RoutingSection(state: AiHubUiState, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PotsySectionHeader(
@@ -111,7 +114,7 @@ private fun RoutingSection(state: AiHubUiState, vm: AiHubViewModel) {
             active = active,
             onClick = { vm.setRoutingProfile(profile) },
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 Text(text = profile.label, style = typography.titleMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
                 PotsyBadge(text = profile.name, color = colors.neonAmber)
                 if (active) PotsyBadge(text = "АКТИВЕН", color = colors.neonMint)
@@ -121,7 +124,7 @@ private fun RoutingSection(state: AiHubUiState, vm: AiHubViewModel) {
     }
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonCyan, colors.neonViolet)) {
         Text(text = "ТЕКУЩИЕ МАРШРУТЫ", style = typography.monoMicro, color = colors.neonCyan)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(
             text = "Main: ${state.mainConfig.providerName} · ${state.mainConfig.model} · temp ${state.mainConfig.temperature}",
             style = typography.monoSmall,
@@ -150,6 +153,7 @@ private fun routingDescription(profile: RoutingProfile): String =
 
 @Composable
 private fun LlmSection(state: AiHubUiState, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PotsySectionHeader(
@@ -185,7 +189,7 @@ private fun LlmSection(state: AiHubUiState, vm: AiHubViewModel) {
                 Text(text = "Провайдер не вернул список моделей", style = typography.bodyMedium, color = colors.textSecondary)
             }
             models.forEach { model ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     Text(text = model, style = typography.monoSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
                     PotsyButton(text = "Main", onClick = { vm.selectMainModel(providerId, model) }, accent = colors.neonCyan)
                     PotsyButton(text = "Background", onClick = { vm.selectBackgroundModel(providerId, model) }, accent = colors.neonViolet)
@@ -197,6 +201,7 @@ private fun LlmSection(state: AiHubUiState, vm: AiHubViewModel) {
 
 @Composable
 private fun ProviderCard(state: AiHubUiState, provider: OpenAiProvider, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val test = state.providerTestResults[provider.id]
@@ -204,7 +209,7 @@ private fun ProviderCard(state: AiHubUiState, provider: OpenAiProvider, vm: AiHu
         modifier = Modifier.fillMaxWidth(),
         borderColors = listOf(colors.neonCyan, colors.glassStroke),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             Column(Modifier.weight(1f)) {
                 Text(text = provider.name, style = typography.titleMedium, color = colors.textPrimary)
                 Text(text = provider.baseUrl, style = typography.monoMicro, color = colors.neonCyan)
@@ -219,15 +224,15 @@ private fun ProviderCard(state: AiHubUiState, provider: OpenAiProvider, vm: AiHu
             color = colors.textSecondary,
         )
         if (test != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(dimens.xs))
             Text(
                 text = "${if (test.ok) "✓" else "✕"} ${test.message} · ${test.latencyMs} мс · моделей: ${test.modelsFound}",
                 style = typography.monoMicro,
                 color = if (test.ok) colors.neonMint else colors.danger,
             )
         }
-        Spacer(Modifier.height(8.dp))
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(dimens.sm))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyButton(
                 text = if (state.testingProviderId == provider.id) "Проверка…" else "Тест",
                 onClick = { vm.testProvider(provider.id) },
@@ -244,6 +249,7 @@ private fun ProviderCard(state: AiHubUiState, provider: OpenAiProvider, vm: AiHu
 
 @Composable
 private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonViolet, colors.neonCyan), active = true) {
@@ -256,7 +262,7 @@ private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: Ai
             )
             PotsyButton(text = "Отмена", onClick = vm::cancelProviderDraft, accent = colors.textSecondary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyTextField(
             value = draft.name,
             onValueChange = { value -> vm.updateDraft { it.copy(name = value) } },
@@ -264,7 +270,7 @@ private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: Ai
             modifier = Modifier.fillMaxWidth(),
             accent = colors.neonCyan,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyTextField(
             value = draft.baseUrl,
             onValueChange = { value -> vm.updateDraft { it.copy(baseUrl = value) } },
@@ -272,7 +278,7 @@ private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: Ai
             modifier = Modifier.fillMaxWidth(),
             accent = colors.neonCyan,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyTextField(
             value = draft.apiKey,
             onValueChange = { value -> vm.updateDraft { it.copy(apiKey = value) } },
@@ -280,7 +286,7 @@ private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: Ai
             modifier = Modifier.fillMaxWidth(),
             accent = colors.neonViolet,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyTextField(
             value = state.providerDraftHeaders,
             onValueChange = vm::updateDraftHeaders,
@@ -290,7 +296,7 @@ private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: Ai
             singleLine = false,
             minLines = 2,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsySliderRow(
             label = "Таймаут, с",
             value = draft.timeoutSec.toFloat(),
@@ -299,13 +305,14 @@ private fun ProviderDraftCard(state: AiHubUiState, draft: OpenAiProvider, vm: Ai
             valueLabel = "${draft.timeoutSec} с",
             accent = colors.neonAmber,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyButton(text = "Сохранить провайдера", onClick = vm::saveProvider, accent = colors.neonMint, filled = true)
     }
 }
 
 @Composable
 private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PotsySectionHeader(
@@ -315,8 +322,8 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
     )
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonViolet, colors.neonCyan)) {
         Text(text = "ИМПОРТ ИЗ SAF", style = typography.monoMicro, color = colors.neonViolet)
-        Spacer(Modifier.height(6.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(dimens.space6))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyTextField(
                 value = state.safImportUri,
                 onValueChange = vm::updateSafImportUri,
@@ -326,7 +333,7 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
             )
             PotsyButton(text = "Импортировать", onClick = vm::importSafModel, accent = colors.neonViolet, filled = true)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         PotsyTextField(
             value = state.hfToken,
             onValueChange = vm::setHfToken,
@@ -338,7 +345,7 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
 
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonCyan, colors.neonViolet)) {
         Text(text = "БРАУЗЕР HF-МОДЕЛЕЙ", style = typography.monoMicro, color = colors.neonCyan)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         PotsyTextField(
             value = state.catalogQuery,
             onValueChange = vm::updateCatalogQuery,
@@ -346,7 +353,7 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
             modifier = Modifier.fillMaxWidth(),
             accent = colors.neonCyan,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         val items = state.liteRtCatalog
         if (items.isEmpty()) {
             Text(text = "Ничего не найдено по запросу «${state.catalogQuery}»", style = typography.bodyMedium, color = colors.textSecondary)
@@ -356,14 +363,14 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
 
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonAmber, colors.neonViolet)) {
         Text(text = "ПАРАМЕТРЫ ЗАПУСКА", style = typography.monoMicro, color = colors.neonAmber)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         PotsyOptionRow(
             options = listOf("Auto NPU → GPU → CPU", "GPU", "CPU"),
             selectedIndex = if (state.backendAuto) 0 else 2,
             onSelect = { vm.setBackendAuto(it == 0) },
             accent = colors.neonAmber,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(text = "Контекст: ${state.contextTokens} токенов", style = typography.monoSmall, color = colors.textSecondary)
         PotsyOptionRow(
             options = listOf("2048", "4096", "8192", "16384"),
@@ -408,7 +415,7 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
     }
     state.installed.forEach { model ->
         GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonMint, colors.glassStroke)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                 Column(Modifier.weight(1f)) {
                     Text(text = model.name, style = typography.bodyMedium, color = colors.textPrimary)
                     Text(
@@ -426,11 +433,12 @@ private fun LiteRtSection(state: AiHubUiState, vm: AiHubViewModel) {
 
 @Composable
 private fun LiteRtModelCard(state: AiHubUiState, model: LiteRtModelInfo, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val download = state.downloads[model.id]
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonCyan, colors.neonViolet)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             Column(Modifier.weight(1f)) {
                 Text(text = model.name, style = typography.titleMedium, color = colors.textPrimary)
                 Text(
@@ -445,11 +453,11 @@ private fun LiteRtModelCard(state: AiHubUiState, model: LiteRtModelInfo, vm: AiH
         Text(text = "SHA-256: ${model.sha256.take(16)}…", style = typography.monoMicro, color = colors.textMuted)
         Text(text = "Бэкенд: ${model.backendLabel}", style = typography.monoMicro, color = colors.textSecondary)
         if (download != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             DownloadRow(state = download, onPause = { vm.pauseDownload(model.id) }, onResume = { vm.resumeDownload(model.id) }, onDelete = { vm.deleteModel(model.id) })
         }
-        Spacer(Modifier.height(8.dp))
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(dimens.sm))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyButton(text = "Скачать", onClick = { vm.downloadLiteRt(model) }, accent = colors.neonCyan, filled = true)
             PotsyButton(
                 text = if (state.benchmarkingId == model.id) "Бенчмарк…" else "Бенчмарк",
@@ -469,10 +477,11 @@ private fun DownloadRow(
     onResume: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val progress = downloadProgress(state)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(dimens.xs)) {
         when (state) {
             is ModelDownloadState.Downloading -> {
                 PotsyProgress(progress = state.progress, accent = colors.neonCyan)
@@ -504,6 +513,7 @@ private fun DownloadRow(
 
 @Composable
 private fun EmbeddingsSection(state: AiHubUiState, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     PotsySectionHeader(
@@ -513,7 +523,7 @@ private fun EmbeddingsSection(state: AiHubUiState, vm: AiHubViewModel) {
     )
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonCyan, colors.neonViolet), active = true) {
         Text(text = "АКТИВНАЯ МОДЕЛЬ", style = typography.monoMicro, color = colors.neonCyan)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(text = state.embeddingModel.ifBlank { "не выбрана" }, style = typography.titleMedium, color = colors.textPrimary)
         Text(
             text = "Размерность: 384 · нормализация L2 · хранение в локальной БД SQLite",
@@ -523,9 +533,9 @@ private fun EmbeddingsSection(state: AiHubUiState, vm: AiHubViewModel) {
     }
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonViolet, colors.glassStroke)) {
         Text(text = "ДОСТУПНЫЕ МОДЕЛИ", style = typography.monoMicro, color = colors.neonViolet)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         listOf("bge-small-ru-int8", "e5-small-multilingual-int8", "openai:text-embedding-3-small").forEach { model ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 Text(text = model, style = typography.monoSmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
                 PotsyBadge(
                     text = if (model == state.embeddingModel) "ВЫБРАНА" else "ДОСТУПНА",
@@ -533,7 +543,7 @@ private fun EmbeddingsSection(state: AiHubUiState, vm: AiHubViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(
             text = "Переиндексация выполняется в Vault → «Переиндексировать».",
             style = typography.monoMicro,
@@ -544,6 +554,7 @@ private fun EmbeddingsSection(state: AiHubUiState, vm: AiHubViewModel) {
 
 @Composable
 private fun SttSection(state: AiHubUiState, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val stt = state.sttSettings
@@ -617,8 +628,8 @@ private fun SttSection(state: AiHubUiState, vm: AiHubViewModel) {
             onCheckedChange = { value -> vm.updateStt { it.copy(diarization = value) } },
             accent = colors.neonViolet,
         )
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(dimens.xs))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyButton(
                 text = if (stt.myVoiceSampleRecorded) "Образец «Мой голос» записан ✓" else "Записать образец «Мой голос»",
                 onClick = vm::toggleMyVoiceSample,
@@ -626,7 +637,7 @@ private fun SttSection(state: AiHubUiState, vm: AiHubViewModel) {
                 filled = stt.myVoiceSampleRecorded,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         PotsySwitchRow(
             title = "Облачный fallback /v1/audio/transcriptions",
             subtitle = "При недоступности локальной модели",
@@ -639,6 +650,7 @@ private fun SttSection(state: AiHubUiState, vm: AiHubViewModel) {
 
 @Composable
 private fun SttVariantCard(state: AiHubUiState, variant: GigaAmVariant, active: Boolean, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val download = state.downloads[variant.id]
@@ -648,7 +660,7 @@ private fun SttVariantCard(state: AiHubUiState, variant: GigaAmVariant, active: 
         active = active,
         onClick = { vm.selectSttVariant(variant.id) },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             Column(Modifier.weight(1f)) {
                 Text(text = variant.name, style = typography.titleMedium, color = colors.textPrimary)
                 Text(
@@ -664,7 +676,7 @@ private fun SttVariantCard(state: AiHubUiState, variant: GigaAmVariant, active: 
             Text(text = variant.description, style = typography.bodyMedium, color = colors.textSecondary)
         }
         if (download != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             DownloadRow(
                 state = download,
                 onPause = { vm.pauseDownload(variant.id) },
@@ -672,8 +684,8 @@ private fun SttVariantCard(state: AiHubUiState, variant: GigaAmVariant, active: 
                 onDelete = { vm.deleteModel(variant.id) },
             )
         }
-        Spacer(Modifier.height(6.dp))
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(dimens.space6))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyButton(text = "Скачать", onClick = { vm.downloadGigaAm(variant) }, accent = colors.neonMint, filled = true)
             PotsyButton(text = "Удалить", onClick = { vm.deleteModel(variant.id) }, accent = colors.danger)
         }
@@ -682,6 +694,7 @@ private fun SttVariantCard(state: AiHubUiState, variant: GigaAmVariant, active: 
 
 @Composable
 private fun TtsSection(state: AiHubUiState, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val tts = state.ttsSettings
@@ -699,7 +712,7 @@ private fun TtsSection(state: AiHubUiState, vm: AiHubViewModel) {
 
     GlassCard(Modifier.fillMaxWidth(), borderColors = listOf(colors.neonPulseMagenta, colors.neonAmber)) {
         Text(text = "ФИЛЬТР ГOЛОСОВ", style = typography.monoMicro, color = colors.neonPulseMagenta)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         Text(text = "Язык", style = typography.monoMicro, color = colors.textSecondary)
         PotsyOptionRow(
             options = listOf("Все", "ru", "en", "de"),
@@ -750,6 +763,7 @@ private fun TtsSection(state: AiHubUiState, vm: AiHubViewModel) {
 
 @Composable
 private fun PiperVoiceCard(state: AiHubUiState, voice: PiperVoice, active: Boolean, vm: AiHubViewModel) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val download = state.downloads[voice.id]
@@ -759,7 +773,7 @@ private fun PiperVoiceCard(state: AiHubUiState, voice: PiperVoice, active: Boole
         active = active,
         onClick = { vm.selectVoice(voice.id) },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             Column(Modifier.weight(1f)) {
                 Text(text = voice.name, style = typography.titleMedium, color = colors.textPrimary)
                 Text(
@@ -775,7 +789,7 @@ private fun PiperVoiceCard(state: AiHubUiState, voice: PiperVoice, active: Boole
             Text(text = voice.description, style = typography.bodyMedium, color = colors.textSecondary)
         }
         if (download != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             DownloadRow(
                 state = download,
                 onPause = { vm.pauseDownload(voice.id) },
@@ -783,8 +797,8 @@ private fun PiperVoiceCard(state: AiHubUiState, voice: PiperVoice, active: Boole
                 onDelete = { vm.deleteModel(voice.id) },
             )
         }
-        Spacer(Modifier.height(6.dp))
-        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Spacer(Modifier.height(dimens.space6))
+        PotsyWrapRow(horizontalArrangement = Arrangement.spacedBy(dimens.space6), verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
             PotsyButton(
                 text = if (state.previewingVoice == voice.id) "Превью…" else "Превью",
                 onClick = { vm.previewVoice(voice) },

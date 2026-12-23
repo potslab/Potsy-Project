@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 
-/** Демо-Vault: 19 заметок в памяти, запись/переименование/удаление, поиск и граф. */
+/** Демо-Vault: 20 заметок в памяти, запись/переименование/удаление, поиск и граф. */
 class MockVaultRepository @Inject constructor(
     private val clock: ClockProvider,
     private val dispatchers: DispatcherProvider,

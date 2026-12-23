@@ -71,6 +71,10 @@ class MockTelephonyGateway @Inject constructor(
 
     override val supportsIncomingSimulation: Boolean = true
 
+    override val supportsVoipEngine: Boolean = true
+
+    override val supportsPluginTelephony: Boolean = true
+
     override fun callLog(): Flow<List<CallLogEntry>> = _callLog
 
     override fun contacts(query: String): Flow<List<Contact>> =

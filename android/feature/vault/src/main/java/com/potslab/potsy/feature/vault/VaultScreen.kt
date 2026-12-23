@@ -17,7 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.MarkdownLite
@@ -67,8 +68,9 @@ fun VaultScreen(
     onReindex: () -> Unit,
     onOpenGraph: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 124.dp, bottom = 148.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.listContentTop, bottom = DefaultPotsyDimens.screenBottomInset),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
@@ -78,9 +80,9 @@ fun VaultScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.md),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             Column(Modifier.weight(1f)) {
                 Text(text = "Vault", style = typography.headlineMedium, color = colors.textPrimary)
                 Text(
@@ -108,7 +110,7 @@ fun VaultScreen(
                     color = if (state.connected) colors.neonMint else colors.neonAmber,
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             PotsyTextField(
                 value = state.folderUri,
                 onValueChange = onFolderUriChange,
@@ -116,7 +118,7 @@ fun VaultScreen(
                 modifier = Modifier.fillMaxWidth(),
                 accent = colors.neonViolet,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             PotsyWrapRow {
                 PotsyButton(
                     text = if (state.connected) "Переподключить папку" else "Подключить папку",
@@ -136,9 +138,9 @@ fun VaultScreen(
                 Text(text = "ИНДЕКСАЦИЯ FTS5 + ВЕКТОРЫ", style = typography.monoMicro, color = colors.neonCyan, modifier = Modifier.weight(1f))
                 PotsyBadge(text = if (state.indexing) "ИНДЕКСАЦИЯ…" else "ГОТОВО", color = colors.neonMint)
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             PotsyProgress(progress = if (state.indexStatus.totalNotes > 0) state.indexStatus.indexedNotes.toFloat() / state.indexStatus.totalNotes else 0f, accent = colors.neonCyan)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(
                 text =
                     "заметок: ${state.indexStatus.indexedNotes}/${state.indexStatus.totalNotes} · " +
@@ -146,7 +148,7 @@ fun VaultScreen(
                 style = typography.monoMicro,
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             PotsyButton(
                 text = if (state.indexing) "Индексация…" else "Переиндексировать",
                 onClick = onReindex,
@@ -161,8 +163,8 @@ fun VaultScreen(
             borderColors = listOf(colors.neonCyan, colors.neonViolet),
         ) {
             Text(text = "ГИБРИДНЫЙ ПОИСК", style = typography.monoMicro, color = colors.neonCyan)
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(dimens.space6))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                 PotsyTextField(
                     value = state.searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -172,14 +174,14 @@ fun VaultScreen(
                 )
                 PotsyButton(text = "Найти", onClick = onRunSearch, accent = colors.neonCyan, filled = true)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             PotsyOptionRow(
                 options = SearchMode.entries.map { it.label },
                 selectedIndex = SearchMode.entries.indexOf(state.searchMode),
                 onSelect = onSearchModeChange,
                 accent = colors.neonViolet,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(dimens.sm))
             if (state.searchPerformed && state.hits.isEmpty()) {
                 Text(text = "Ничего не найдено. Попробуйте другой режим или запрос.", style = typography.monoMicro, color = colors.textSecondary)
             }
@@ -198,7 +200,7 @@ fun VaultScreen(
                     style = typography.bodyMedium,
                     color = colors.textSecondary,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(dimens.sm))
                 PotsyButton(text = "Подключить папку", onClick = onConnect, accent = colors.neonViolet, filled = true)
             }
         } else {
@@ -206,8 +208,8 @@ fun VaultScreen(
                 state.tree.forEach { node ->
                     TreeRow(node = node, depth = 0, expanded = state.expanded, selectedPath = state.openDoc?.path, onToggle = onToggleFolder, onOpen = onOpenNote)
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(dimens.sm))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
                     PotsyTextField(
                         value = state.newNotePath,
                         onValueChange = onNewNotePathChange,
@@ -227,7 +229,7 @@ fun VaultScreen(
                 borderColors = listOf(colors.neonCyan, colors.neonViolet),
                 active = true,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
                     Column(Modifier.weight(1f)) {
                         Text(text = doc.title, style = typography.titleMedium, color = colors.textPrimary)
                         Text(
@@ -240,7 +242,7 @@ fun VaultScreen(
                     }
                     PotsyBadge(text = "${doc.wordCount(doc.content)} сл.", color = colors.neonViolet)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(dimens.sm))
                 if (!state.editing) {
                     PotsyWrapRow {
                         PotsyButton(text = "Редактировать", onClick = onStartEdit, accent = colors.neonCyan, filled = true)
@@ -248,23 +250,23 @@ fun VaultScreen(
                         PotsyButton(text = "Удалить", onClick = onDelete, accent = colors.danger)
                     }
                     if (state.renaming) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(dimens.sm))
                         PotsyTextField(value = state.renameDraft, onValueChange = onRenameDraftChange, modifier = Modifier.fillMaxWidth(), label = "Новое имя")
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(dimens.sm))
                         PotsyWrapRow {
                             PotsyButton(text = "Сохранить", onClick = onConfirmRename, accent = colors.neonMint, filled = true)
                             PotsyButton(text = "Отмена", onClick = onCancelRename, accent = colors.textSecondary)
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(dimens.space10))
                     if (doc.links.isNotEmpty()) {
-                        PotsyWrapRow(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PotsyWrapRow(verticalArrangement = Arrangement.spacedBy(dimens.space6)) {
                             Text(text = "Связи:", style = typography.monoMicro, color = colors.textSecondary)
                             doc.links.take(3).forEach { link ->
                                 PotsyChip(text = link, selected = false, onClick = { onWikiLink(link) }, accent = colors.neonViolet)
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(dimens.sm))
                     }
                     if (doc.frontmatter.isNotEmpty()) {
                         Text(
@@ -272,7 +274,7 @@ fun VaultScreen(
                             style = typography.monoMicro,
                             color = colors.textMuted,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(dimens.space6))
                     }
                     MarkdownLite(
                         markdown = doc.content,
@@ -289,7 +291,7 @@ fun VaultScreen(
                         singleLine = false,
                         minLines = 8,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(dimens.sm))
                     PotsyWrapRow {
                         PotsyButton(text = "Сохранить", onClick = onSave, accent = colors.neonMint, filled = true)
                         PotsyButton(text = "Отмена", onClick = onCancelEdit, accent = colors.textSecondary)
@@ -302,20 +304,21 @@ fun VaultScreen(
 
 @Composable
 private fun SearchHitCard(hit: RagHit, onClick: () -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = dimens.space6),
         borderColors = listOf(colors.neonCyan.copy(alpha = 0.6f), colors.glassStroke),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(dimens.md),
         onClick = onClick,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.space6)) {
             Text(text = hit.title, style = typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
             PotsyBadge(text = "${hit.source} · ${(hit.score * 100).toInt()}%", color = colors.neonCyan)
         }
         Text(text = hit.path, style = typography.monoMicro, color = colors.textMuted)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         Text(text = hit.snippet, style = typography.bodyMedium, color = colors.textSecondary, maxLines = 3)
     }
 }
@@ -329,15 +332,16 @@ private fun TreeRow(
     onToggle: (String) -> Unit,
     onOpen: (String) -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val isOpen = node.path in expanded || node.path.endsWith(":") || node.path.isEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (depth * 14).dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = dimens.space14 * depth, top = dimens.xs, bottom = dimens.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(dimens.sm),
     ) {
         if (node.isFolder) {
             PotsyChip(

@@ -8,7 +8,7 @@ import com.potslab.potsy.core.mock.fixtures.MockFixtures.TZ_OFFSET_MIN
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** Vault-фикстуры: 19 заметок в 7 папках, YAML frontmatter, [[wikilinks]], граф 19 узлов / 20+ рёбер. */
+/** Vault-фикстуры: 20 заметок в 7 папках, YAML frontmatter, [[wikilinks]], граф 20 узлов / 20+ рёбер. */
 object VaultFixtures {
     private val WIKILINK = Regex("""\[\[([^\]|#]+)(?:[#|][^\]]*)?]]""")
 

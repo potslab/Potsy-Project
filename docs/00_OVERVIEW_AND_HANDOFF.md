@@ -51,7 +51,7 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 | `:core:common` | `AppResult`, `DispatcherProvider`/`AppDispatchers`, `AudioLevelBus`, `AppLogger`, `ClockProvider`/`SystemClockProvider`, `Formatters`, `SecretPatterns` | готово |
 | `:core:contracts` | 7 файлов: `Providers.kt`, `VaultContracts.kt`, `AgentContracts.kt`, `TelephonyContracts.kt`, `CompanionContracts.kt`, `UiRepositories.kt`, `AiProviderConfig.kt` — все 20 контрактов + `ProviderConfigStore`, `NetworkPolicy`, `NetworkLogSink`, `NetworkCallRecord` | готово |
 | `:core:security` | `CryptoManager`, `KeystoreCryptoManager` (AES-256-GCM), `SafeStorage`/`DataStoreSafeStorage`, `SecretRedactor`, `ConfigExporter` | готово |
-| `:core:database` | Room **v2**: 17 `@Entity` (вкл. `scheduled_calls`), 15 DAO (вкл. `scheduledCallDao`), `Converters`, `Fts5Callback`, `FtsIndex`, `PotsyMigrations.MIGRATION_1_2`, схемы `schemas/.../{1,2}.json`, 10 unit + 5 instrumented тестов | готово (дефект миграции `pinned` — см. доклад) |
+| `:core:database` | Room **v2**: 17 `@Entity` (вкл. `scheduled_calls`), 15 DAO (вкл. `scheduledCallDao`), `Converters`, `Fts5Callback`, `FtsIndex`, `PotsyMigrations.MIGRATION_1_2`, схемы `schemas/.../{1,2}.json`, 10 unit + 5 instrumented тестов | готово (D-1 закрыт: `pinned` удалён из миграции) |
 | `:core:mock` | `MockContractsModule` (@Binds всех 20 контрактов) + `MockLlmProvider`, `MockEmbeddingProvider`, `MockSttProvider`, `MockTtsProvider`, `MockModelCatalogRepository`, `MockAgentOrchestrator`, `MockMcpClient`, `MockDeviceTools`, `MockVaultRepository`, `MockRagEngine`, `MockAudioPipelineService`, `MockCompanionBleClient`, `MockTelephonyGateway`, `MockFeatureRepositories`/`MockHubRepositories` (7 mock-репозиториев UI), фикстуры (`AiFixtures`, `RecordingStickerFixtures`, `VaultFixtures`, `SystemFixtures`) | готово |
 | `:core:engine-openai` | 11 файлов main: `OpenAiCompatibleClient`, `OpenAiLlmProvider`, `OpenAiEmbeddingProvider`, `OpenAiSttProvider`, `OpenAiTtsProvider`, `NetworkGate` (+`RoomNetworkLogSink` с ротацией `network_log` до `MAX_LOG_ENTRIES = 1000`, `StoreNetworkPolicy`, `BlockedByAirGapException`), `AudioCodecs`, `AudioSources`, `InMemoryAiProviderConfigStore`, `JsonSupport`, `di/EngineOpenAiModule`; 8 файлов в `src/test` (62 `@Test`) | реализовано (E1), подключено к контрактам через `:core:prod-support` (E2) |
 | `:core:prod-support` | 15 файлов main: `ProdSettingsRepository` (DataStore `potsy_prod_settings` + `SafeStorage` для ключей), `ProdAiStore` (`AiProviderConfigStore`), `ProdProviders` (`ProdLlmProvider`/`ProdEmbeddingProvider`/`ProdSttProvider`/`ProdTtsProvider`/`ProdModelCatalogRepository`), `RoutingLlmProvider` (профили/Air-Gap/`AgentSource` по endpoint), `DefaultAgentOrchestrator` (ReAct+tool calling, подтверждения, трейсы, артефакты, стикер-предложения, звонок-предпросмотр), `DefaultDeviceTools` + `ProdToolDefinitions` (internal object со схемами, не Hilt-биндинг) + `PermissionResolver` (20 определений, 11 рабочих веток), `ProdAiHubRepository`, `ProdAgentRepository` (Room `chat_messages`/`tool_calls`, `__meta_turn__:`/`__meta_artifact__:`), `ProdFeatureRepositories` (`ProdPulseRepository`, `ProdStickerRepository`), `ProdVaultRepository`/`ProdRagEngine`/`ProdMcpClient`/`ProdCompanionBleClient`/`ProdCompanionRepository` (заглушки без `NotImplementedError`), аудио-пайплайн E4 (`audio/*`: `DefaultAudioPipelineService`, `PotsyAudioService`, `DefaultVoicePttController`, `ProdCaptureSessionStore`, `SessionSummaryGenerator`, `AudioAnalysis`, `WavFileSink`, `PcmAudioSource`, `TtsAudioPlayer`, `VoiceText`), `ProdSeed`, `ProdStore`, `ProdMisc`; 14 файлов `src/test` | реализовано (E2 `51ca321` + E3 + E4): реальны настройки/AI Hub/провайдеры/история агента, маршрутизация LLM, оркестратор и DeviceTools, аудио-пайплайн; Vault/RAG/MCP/BLE — безопасные заглушки до следующих задач |
@@ -73,6 +73,20 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
   **5/5**: `FtsIndexInstrumentedTest` (3) + `Migration1To2Test` (2).
 - Demo-APK ставится и стартует на эмуляторе; экраны 5 пространств и overlay проверены
   скриншотами ревью (K3 — `5f32897`, K4 — `74b509a`).
+
+Проверено в R2 (rework M0 по R1; дата среза 2026-12-23, дерево `/home/al/code/potsy`):
+
+- `./gradlew --offline assembleDemoDebug assembleProdDebug testDemoDebugUnitTest testProdDebugUnitTest`
+  → `BUILD SUCCESSFUL`; APK: `app-demo-debug.apk` 20 377 479 Б,
+  `app-prod-debug.apk` 21 229 155 Б.
+- Unit-тесты: 67 XML-сьютов / **432** теста / 0 fail / 0 err / 0 skip (`testDebugUnitTest` всех
+  16 модулей + `testDemoDebugUnitTest` app 4 + `testProdDebugUnitTest` app 4; новые гейты:
+  `UiStringsGateTest` 2, `TelephonyPresentationTest` 9).
+- `./gradlew :core:database:connectedDebugAndroidTest` на AVD `pots_test` (API 34) → **5/5**
+  (`Migration1To2Test` 2 — включая `runMigrationsAndValidate` через Room, `FtsIndexInstrumentedTest` 3).
+- Demo-APK на эмуляторе: 7 кадров в `release/screenshots/m0_r2/` (Core, dock fan, Link, Звонки,
+  предпросмотр звонка, активный звонок, Итоги дня); проверено: шов `GlassCard` отсутствует,
+  иконки статус-бара светлые, HUD со скримом, dev-строк в UI нет.
 
 Проверено на `51ca321` (E2, сверка D2, 2026-12-22):
 
@@ -122,9 +136,9 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
    `PotsyRepositories`; состояние навигации (`PotsySpace`, overlay) — `rememberSaveable` в
    `SpatialShell`, overlay-экраны (`Digest`, `Recording`, `Graph`, `OutgoingPreview`,
    `ActiveCall`) — `sealed interface ShellOverlay`.
-6. **Версия БД — 2** (`PotsyDatabase.VERSION = 2`), `MIGRATION_1_2` добавляет `pinned` +
-   `scheduled_calls`. Внимание: `pinned` нет в `RecordingSessionEntity` и в `2.json` — см.
-   дефект D-1 в [`reviews/DOCS_ALIGNMENT.md`](reviews/DOCS_ALIGNMENT.md).
+6. **Версия БД — 2** (`PotsyDatabase.VERSION = 2`), `MIGRATION_1_2` добавляет
+   `scheduled_calls` + FTS. D-1 закрыт: DDL `pinned` удалён, `Migration1To2Test` валидирует
+   схему через `runMigrationsAndValidate` (Room сверяет её с `2.json`).
 7. **Уникальные правила владельца** (docs/09): ноль реальных генераций через API в
    разработке/тестах; секреты — только `SafeStorage`; `allowBackup=false`; звонки и изменяющие
    действия — с подтверждением.

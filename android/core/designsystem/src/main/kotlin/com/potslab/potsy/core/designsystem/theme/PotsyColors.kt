@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.potslab.potsy.core.model.AvatarState
 import com.potslab.potsy.core.model.PotsySpace
+import com.potslab.potsy.core.model.RoutingProfile
 
 /** Палитра токенов docs/02 §2.1. Имена с PascalCase — канонические имена токенов. */
 object PotsyPalette {
@@ -21,7 +22,9 @@ object PotsyPalette {
     val NeonAmber = Color(0xFFFFBC42)
     val TextPrimary = Color(0xFFF2F6FF)
     val TextSecondary = Color(0xFF9AA6C2)
-    val TextMuted = Color(0xFF5B6580)
+
+    /** #7682A0: контраст ≥ 4.5:1 на VoidBlack/ObsidianSurface/GlassElevated (docs/02 §7). */
+    val TextMuted = Color(0xFF7682A0)
     val Danger = Color(0xFFFF5A6E)
 }
 
@@ -58,6 +61,17 @@ data class PotsyColors(
         }
 
     fun semanticAccent(state: AvatarState): Color = avatarPalette(state).first
+
+    /**
+     * Единственный источник акцента профиля маршрутизации: HUD и чипы Core берут цвет
+     * отсюда, чтобы «Гибридный» не выглядел янтарным на одном экране и циановым на другом.
+     */
+    fun routingAccent(profile: RoutingProfile): Color =
+        when (profile) {
+            RoutingProfile.AIR_GAP -> neonMint
+            RoutingProfile.LOCAL_CLOUD, RoutingProfile.HYBRID -> neonAmber
+            RoutingProfile.CLOUD_LOCAL -> neonCyan
+        }
 
     fun spaceAccent(space: PotsySpace): Color =
         when (space) {

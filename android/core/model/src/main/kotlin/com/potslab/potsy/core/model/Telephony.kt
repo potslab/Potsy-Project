@@ -3,7 +3,14 @@ package com.potslab.potsy.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class CallState { IDLE, RINGING, DIALING, ACTIVE_AGENT, ACTIVE_USER, ENDED }
+enum class CallState(val label: String) {
+    IDLE("Ожидание"),
+    RINGING("Входящий"),
+    DIALING("Набор номера"),
+    ACTIVE_AGENT("Агент отвечает"),
+    ACTIVE_USER("Разговор"),
+    ENDED("Завершён"),
+}
 
 @Serializable
 enum class CallDirection { INCOMING, OUTGOING }
@@ -16,7 +23,14 @@ enum class CallMode(val label: String) {
 }
 
 @Serializable
-enum class CallAction { ANSWER, DECLINE, END, INTERCEPT, SPEAKER, CALLBACK }
+enum class CallAction(val label: String) {
+    ANSWER("Ответить"),
+    DECLINE("Отклонить"),
+    END("Завершить"),
+    INTERCEPT("Перехватить"),
+    SPEAKER("Громкая связь"),
+    CALLBACK("Перезвонить"),
+}
 
 @Serializable
 data class CallParty(

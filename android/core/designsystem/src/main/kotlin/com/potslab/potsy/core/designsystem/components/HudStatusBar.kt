@@ -38,13 +38,7 @@ import com.potslab.potsy.core.designsystem.theme.LocalPotsyShapes
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.designsystem.theme.LocalReducedMotion
 import com.potslab.potsy.core.designsystem.theme.kineticTextStyle
-
-/** Профиль маршрутизации, отображаемый в HUD. */
-enum class HudTone(val label: String) {
-    LOCAL("LOCAL"),
-    HYBRID("HYBRID"),
-    CLOUD("CLOUD"),
-}
+import com.potslab.potsy.core.model.RoutingProfile
 
 /** Модель верхнего HUD (docs/02 §5): ESP32/батарея, REC, профиль, настройки. */
 @Immutable
@@ -53,7 +47,7 @@ data class HudStatus(
     val batteryPercent: Int = 74,
     val esp32Linked: Boolean = true,
     val recording: Boolean = false,
-    val routing: HudTone = HudTone.LOCAL,
+    val routingProfile: RoutingProfile = RoutingProfile.AIR_GAP,
 )
 
 @Composable
@@ -69,13 +63,10 @@ fun HudStatusBar(
     val shapes = LocalPotsyShapes.current
     val reduced = LocalReducedMotion.current
 
-    val toneColor =
-        when (status.routing) {
-            HudTone.LOCAL -> colors.neonMint
-            HudTone.HYBRID -> colors.neonCyan
-            HudTone.CLOUD -> colors.neonAmber
-        }
-    val linkColor = if (status.esp32Linked) colors.neonMint else colors.textMuted
+    val toneColor = colors.routingAccent(status.routingProfile)
+    val batteryColor = if (status.esp32Linked) colors.neonMint else colors.textMuted
+    val linkColor = if (status.esp32Linked) colors.neonMint else colors.neonAmber
+    val linkLabel = if (status.esp32Linked) "в сети" else "не в сети"
 
     // Пульс REC живёт только пока идёт запись и анимации не отключены.
     val recPulse: Float =
@@ -106,7 +97,7 @@ fun HudStatusBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.sm),
     ) {
-        // ESP32 статус + батарея.
+        // ESP32 батарея и статус связи — два отдельных чипа (не «Potsy 74% LINKED» одной строкой).
         Row(
             modifier =
                 Modifier.clip(shapes.pill)
@@ -116,9 +107,30 @@ fun HudStatusBar(
                     .let { base ->
                         onEsp32Click?.let { onEsp -> base.clickable(onClick = onEsp) } ?: base
                     }
-                    .padding(horizontal = dimens.md, vertical = 6.dp),
+                    .padding(horizontal = dimens.md, vertical = dimens.space6),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(dimens.space6),
+        ) {
+            Box(
+                Modifier.size(7.dp)
+                    .clip(shapes.circle)
+                    .background(batteryColor)
+            )
+            Text(
+                text = "${status.esp32Name} · ${status.batteryPercent}%",
+                style = typography.monoMicro,
+                color = batteryColor,
+            )
+        }
+
+        Row(
+            modifier =
+                Modifier.clip(shapes.pill)
+                    .background(linkColor.copy(alpha = 0.10f))
+                    .border(1.dp, linkColor.copy(alpha = 0.45f), shapes.pill)
+                    .padding(horizontal = dimens.md, vertical = dimens.space6),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimens.space6),
         ) {
             Box(
                 Modifier.size(7.dp)
@@ -126,9 +138,7 @@ fun HudStatusBar(
                     .background(linkColor)
             )
             Text(
-                text =
-                    "${status.esp32Name} ${status.batteryPercent}% " +
-                        if (status.esp32Linked) "LINKED" else "OFFLINE",
+                text = linkLabel,
                 style = kineticTextStyle(typography.monoMicro, active = status.esp32Linked, reducedMotion = reduced),
                 color = linkColor,
             )
@@ -167,7 +177,7 @@ fun HudStatusBar(
                     .padding(horizontal = dimens.md, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = status.routing.label, style = typography.monoMicro, color = toneColor)
+            Text(text = status.routingProfile.label, style = typography.monoMicro, color = toneColor)
         }
 
         // Кнопка настроек: touch target ≥ 48dp.

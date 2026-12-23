@@ -15,7 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.DefaultPotsyDimens
 import com.potslab.potsy.core.common.Formatters
 import com.potslab.potsy.core.designsystem.components.GlassCard
 import com.potslab.potsy.core.designsystem.components.PotsyBadge
@@ -41,8 +42,9 @@ fun DailyDigestScreen(
     onTogglePromise: (String) -> Unit,
     onExportPhrase: () -> Unit,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
+    contentPadding: PaddingValues = PaddingValues(start = DefaultPotsyDimens.lg, end = DefaultPotsyDimens.lg, top = DefaultPotsyDimens.xl, bottom = DefaultPotsyDimens.xl),
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val scroll = rememberScrollState()
@@ -52,9 +54,9 @@ fun DailyDigestScreen(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .padding(contentPadding),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(dimens.space14),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyButton(text = "← Назад", onClick = onBack, accent = colors.textSecondary)
             Column(Modifier.weight(1f)) {
                 Text(text = "Итоги дня", style = typography.headlineMedium, color = colors.textPrimary)
@@ -68,11 +70,11 @@ fun DailyDigestScreen(
         }
 
         val digest = state.digest
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.space10), modifier = Modifier.fillMaxWidth()) {
             StatCard("Запись", "${digest?.recordingMinutes ?: 0} мин", colors.neonCyan, Modifier.weight(1f))
             StatCard("Разговоры", "${digest?.conversations ?: 0}", colors.neonViolet, Modifier.weight(1f))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.space10), modifier = Modifier.fillMaxWidth()) {
             StatCard("Серия дней", "${digest?.streakDays ?: 0}", colors.neonMint, Modifier.weight(1f))
             StatCard("Записей", "${digest?.recordingsCount ?: state.recordings.size}", colors.neonAmber, Modifier.weight(1f))
         }
@@ -92,7 +94,7 @@ fun DailyDigestScreen(
             active = true,
         ) {
             Text(text = "ФОКУС НА ЗАВТРА", style = typography.monoMicro, color = colors.neonCyan)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(
                 text = digest?.focusTomorrow ?: "Планов на завтра пока нет",
                 style = typography.bodyLarge,
@@ -122,21 +124,23 @@ fun DailyDigestScreen(
 
 @Composable
 private fun StatCard(label: String, value: String, accent: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
         modifier = modifier,
         borderColors = listOf(accent, accent.copy(alpha = 0.4f)),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(dimens.space14),
     ) {
         Text(text = label.uppercase(), style = typography.monoMicro, color = colors.textSecondary)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(dimens.xs))
         Text(text = value, style = typography.headlineMedium, color = accent)
     }
 }
 
 @Composable
 private fun DigestPointCard(point: DigestPoint, onRate: (Int) -> Unit) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     val accent =
@@ -150,8 +154,8 @@ private fun DigestPointCard(point: DigestPoint, onRate: (Int) -> Unit) {
         borderColors = listOf(accent.copy(alpha = 0.75f), accent.copy(alpha = 0.3f)),
     ) {
         Text(text = point.text, style = typography.bodyMedium, color = colors.textPrimary)
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(dimens.space6))
+        Row(horizontalArrangement = Arrangement.spacedBy(dimens.sm)) {
             PotsyChip(
                 text = "👍 Полезно",
                 selected = point.rating == 1,
@@ -195,6 +199,7 @@ private fun PhraseOfDayCard(
     message: String?,
     onExport: () -> Unit,
 ) {
+    val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
     GlassCard(
@@ -206,19 +211,19 @@ private fun PhraseOfDayCard(
             Text(text = "ФРАЗА ДНЯ", style = typography.monoMicro, color = colors.neonPulseMagenta, modifier = Modifier.weight(1f))
             PotsyBadge(text = "QUOTE CARD", color = colors.neonViolet)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(dimens.sm))
         Text(
             text = "«${phrase?.text ?: "…"}»",
             style = typography.titleMedium,
             color = colors.textPrimary,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(dimens.space6))
         Text(
             text = listOfNotNull(phrase?.author, phrase?.context).joinToString(" · "),
             style = typography.monoMicro,
             color = colors.textSecondary,
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(dimens.space10))
         PotsyButton(
             text = if (exported) "Карточка сохранена" else "Экспортировать карточку",
             onClick = onExport,
@@ -227,7 +232,7 @@ private fun PhraseOfDayCard(
             glyph = if (exported) com.potslab.potsy.core.designsystem.components.PotsyGlyph.CHECK else null,
         )
         if (message != null) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(dimens.space6))
             Text(text = message, style = typography.monoMicro, color = colors.neonMint)
         }
     }

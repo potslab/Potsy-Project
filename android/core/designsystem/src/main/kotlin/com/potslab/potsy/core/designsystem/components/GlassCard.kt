@@ -55,10 +55,18 @@ fun GlassCard(
         active = active,
         borderWidth = 1.dp,
     ) {
+        // Подложка — отдельный matchParentSize-слой: заполняет всю площадь внутри обводки
+        // независимо от ширины контента (справа не остаётся «шва»), а wrap-content баблы
+        // по-прежнему обжимаются по контенту (matchParentSize не влияет на замер родителя).
+        Box(
+            modifier =
+                Modifier.matchParentSize()
+                    .clip(shape)
+                    .background(glass)
+        )
         Box(
             modifier =
                 Modifier.clip(shape)
-                    .background(glass)
                     .then(clickModifier)
                     .padding(contentPadding)
         ) {

@@ -217,7 +217,8 @@ class TelephonyViewModelTest {
         vm.confirmCall()
         advanceUntilIdle()
         val state = vm.uiState.value
-        assertThat(state.message).contains("SIP/VoIP")
+        assertThat(state.message).contains("VoIP-звонки в этой сборке недоступны")
+        assertThat(state.message).doesNotContain("NotImplementedError")
         assertThat(state.active).isNull()
     }
 
@@ -228,7 +229,8 @@ class TelephonyViewModelTest {
         assertThat(vm.uiState.value.supportsSimulation).isFalse()
         vm.simulateIncomingCall()
         advanceUntilIdle()
-        assertThat(vm.uiState.value.message).contains("CallScreeningService")
+        assertThat(vm.uiState.value.message).contains("скрининг звонков")
+        assertThat(vm.uiState.value.message).doesNotContain("prod")
         assertThat(vm.uiState.value.incoming).isNull()
     }
 }
