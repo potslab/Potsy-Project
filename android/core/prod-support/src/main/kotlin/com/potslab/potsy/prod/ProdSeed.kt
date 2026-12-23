@@ -49,7 +49,7 @@ import java.time.ZoneOffset
  * Компактные seed-данные prod-флора: адаптированная выборка из фикстур `:core:mock`.
  * Feature-модули не видят `:core:mock`, поэтому данные живут в prod-слое.
  */
-internal object ProdSeed {
+object ProdSeed {
     const val BASE_EPOCH_MS = 1_797_832_800_000L
     const val HOUR_MS = 3_600_000L
     const val MINUTE_MS = 60_000L

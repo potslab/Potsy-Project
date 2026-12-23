@@ -42,6 +42,7 @@ dependencies {
   testImplementation(libs.truth)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(project(":core:mock"))
+  testImplementation(project(":core:prod-support"))
 }
 
 tasks.register("testDemoDebugUnitTest") {

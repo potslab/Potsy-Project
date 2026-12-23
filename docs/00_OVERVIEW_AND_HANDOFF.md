@@ -74,6 +74,29 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 - Demo-APK ставится и стартует на эмуляторе; экраны 5 пространств и overlay проверены
   скриншотами ревью (K3 — `5f32897`, K4 — `74b509a`).
 
+Проверено в R2-fix2 (замечание R2-fix-ревью linus по P1-6/P1-7 на Core; дата среза
+2026-12-23, дерево `/home/al/code/potsy`, база коммита `579d393` + коммит R2-fix2):
+
+- `./gradlew --offline assembleDemoDebug assembleProdDebug testDemoDebugUnitTest testProdDebugUnitTest`
+  → `BUILD SUCCESSFUL` (EXIT=0); APK: `app-demo-debug.apk` 20 656 608 Б,
+  `app-prod-debug.apk` 21 228 914 Б.
+- Unit-тесты: 79 XML-файлов (76 уникальных сьютов) / **470** тестов / 0 fail / 0 err / 0 skip
+  (`@Test` в HEAD = 470).
+- R2-fix2 (Core-переключатель профиля): `CoreAgentUiState.PROFILE_OPTIONS =
+  RoutingProfile.entries.toList()` (все 4 профиля, включая `LOCAL_CLOUD`), подписи чипов —
+  `RoutingProfile.label` (тот же источник, что HUD `HudStatusBar`), кламп
+  `indexOf(...).coerceAtLeast(0)` убран (индекс валиден по построению). Тест
+  `CoreProfileOptionsTest` (3): покрытие всех `RoutingProfile.entries` + выбранный чип совпадает
+  с HUD для mock- (`SystemFixtures.routingPolicy.profile`) и prod-seed
+  (`ProdSeed.routingPolicy.profile`; `:core:prod-support` добавлен в `testImplementation`
+  `:feature:core-agent`, `ProdSeed` стал публичным). Эмулятор (demo-APK, чистые данные):
+  Core — чип `Локально → облако` выбран, HUD `Локально → облако`; тап `Гибридный` → HUD
+  `Гибридный`; тап `Air-Gap Local` → HUD `Air-Gap Local`, обратный тап возвращает
+  `Локально → облако`. Кадры: `release/screenshots/m0_r2_fix2/01_core.png` (`Локально → облако`),
+  `02_core_hybrid.png` (после выбора `Гибридный`).
+- `./gradlew --offline :core:database:connectedDebugAndroidTest` на перезапущенном
+  `emulator-5554` (AVD `pots_test`, API 34, `-gpu host`) → **5/5** (без изменений кода БД).
+
 Проверено в R2-fix (rework M0 по R1 + R2-ревью linus; дата среза 2026-12-23, дерево `/home/al/code/potsy`,
 база коммита `1e322a6` + коммит R2-fix):
 

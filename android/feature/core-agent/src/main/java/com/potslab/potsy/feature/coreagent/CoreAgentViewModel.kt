@@ -81,17 +81,8 @@ data class CoreAgentUiState(
                 ContextChip("chip_esp", "ESP32", "Компаньон", "companion"),
             )
 
-        /** Три профиля переключателя в шапке Core (air-gap / hybrid / cloud max). */
-        val PROFILE_OPTIONS: List<RoutingProfile> =
-            listOf(RoutingProfile.AIR_GAP, RoutingProfile.HYBRID, RoutingProfile.CLOUD_LOCAL)
-
-        fun profileLabel(profile: RoutingProfile): String =
-            when (profile) {
-                RoutingProfile.AIR_GAP -> "Air-Gap Local"
-                RoutingProfile.HYBRID -> "Гибридный"
-                RoutingProfile.CLOUD_LOCAL -> "Cloud Max"
-                RoutingProfile.LOCAL_CLOUD -> "Локально → облако"
-            }
+        /** Все профили маршрутизации для переключателя в шапке Core; подписи — `RoutingProfile.label` (как в HUD). */
+        val PROFILE_OPTIONS: List<RoutingProfile> = RoutingProfile.entries.toList()
 
         /** Токены маршрутизации профиля (docs/01 §4.2). */
         fun profileEnabled(profile: RoutingProfile): Boolean = profile != RoutingProfile.AIR_GAP

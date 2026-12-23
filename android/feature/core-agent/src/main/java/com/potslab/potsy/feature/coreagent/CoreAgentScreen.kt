@@ -97,9 +97,9 @@ fun CoreAgentScreen(
         // Место под hero-аватар SpatialDeck (центр 0.30·H, бокс 280dp).
         Spacer(Modifier.height(dimens.heroSpacerHeight))
 
-        val profileIndex = CoreAgentUiState.PROFILE_OPTIONS.indexOf(state.profile).coerceAtLeast(0)
+        val profileIndex = CoreAgentUiState.PROFILE_OPTIONS.indexOf(state.profile)
         PotsyOptionRow(
-            options = CoreAgentUiState.PROFILE_OPTIONS.map { CoreAgentUiState.profileLabel(it) },
+            options = CoreAgentUiState.PROFILE_OPTIONS.map { it.label },
             selectedIndex = profileIndex,
             onSelect = { onSelectProfile(CoreAgentUiState.PROFILE_OPTIONS[it]) },
             accent = LocalPotsyColors.current.neonAmber,
