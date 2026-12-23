@@ -5,10 +5,18 @@
 `Vault.kt`, `Sticker.kt`, `Digest.kt`); mock-реализации —
 `core/mock/.../vault/MockVaultServices.kt`, `MockVaultRepository.kt`,
 `core/mock/.../fixtures/VaultFixtures.kt`. Всё, что относится к production-реализации,
-помечено **(план)**; на `51ca321` в `prod`-flavor `VaultRepository`/`RagEngine`/
-`AudioPipelineService` — безопасные заглушки из `:core:prod-support` (`ProdVaultRepository` —
-демо-заметки в памяти, `ProdRagEngine` — пустой индекс/поиск, `ProdAudioPipelineService` —
-поток сообщает, что пайплайн ещё не подключён; без `NotImplementedError`).
+помечено **(план)**; на `51ca321` в `prod`-flavor `VaultRepository`/`RagEngine` — безопасные
+заглушки из `:core:prod-support` (`ProdVaultRepository` — демо-заметки в памяти,
+`ProdRagEngine` — пустой индекс/поиск; без `NotImplementedError`). Аудио-пайплайн prod
+реализован в E4: `DefaultAudioPipelineService` (`AudioRecord` 16 кГц PCM16 mono → energy-VAD,
+RMS/FFT-уровни ≤ 30 Гц, WAV `files/audio/`, `CaptureEvent.Started→Level*→Segment*→VaultSaved→Stopped`),
+`PotsyAudioService` (foreground `microphone|connectedDevice` с уведомлением «Стоп»),
+`ProdCaptureSessionStore` (Room `recording_sessions`/`transcript_segments` + `Transcripts/…`),
+`ProdCaptureTranscriber`/`DefaultVoicePttController` (`SttProvider` → `AgentOrchestrator` →
+`TtsProvider` → `AudioTrack`, PTT `LISTENING→THINKING→SPEAKING` в Core), `SessionSummaryGenerator`
+(авто-саммари и стикеры §8.1–8.2, недоступность модели → «не расшифровано»). Ограничения E4:
+WAV вместо Opus, захват только с микрофона телефона (`BT`/`ESP32`-маршруты — проводки на будущее),
+локальные GigaAM/Piper не подключены (голос требует облачных STT/TTS в AI Hub).
 Смежные документы: [03](03_DATABASE_AND_MIGRATIONS.md) (таблицы, FTS5,
 эмбеддинги), [04](04_AI_PROVIDERS_AND_MODELS.md) (GigaAM/Piper/LLM), [06](06_AGENT_TOOLS_AND_MCP.md)
 (инструменты агента), [07](07_TELEPHONY_SPEC.md) (звонки), [08](08_ESP32_S3_BLE_SPEC.md)

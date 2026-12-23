@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.potslab.potsy.core.common.AudioLevelBus
 import com.potslab.potsy.core.contracts.AgentOrchestrator
 import com.potslab.potsy.core.contracts.AgentRepository
 import com.potslab.potsy.core.contracts.AiHubRepository
@@ -44,6 +45,7 @@ import com.potslab.potsy.core.contracts.StickerRepository
 import com.potslab.potsy.core.contracts.TelephonyGateway
 import com.potslab.potsy.core.contracts.TelephonyRepository
 import com.potslab.potsy.core.contracts.VaultRepository
+import com.potslab.potsy.core.contracts.VoicePttController
 import com.potslab.potsy.core.designsystem.components.HudStatus
 import com.potslab.potsy.core.designsystem.components.HudStatusBar
 import com.potslab.potsy.core.designsystem.components.HudTone
@@ -95,6 +97,8 @@ data class PotsyRepositories(
     val vault: VaultRepository,
     val rag: RagEngine,
     val audioPipeline: AudioPipelineService,
+    val voicePtt: VoicePttController,
+    val audioLevelBus: AudioLevelBus,
 )
 
 /** Слои-оверлеи поверх Spatial Deck (Container Morph: масштаб + затухание). */
@@ -131,7 +135,7 @@ fun SpatialShell(repos: PotsyRepositories) {
     val coreVm: CoreAgentViewModel =
         viewModel(
             key = "coreAgent",
-            factory = viewModelFactory { initializer { CoreAgentViewModel(repos.agents, repos.orchestrator, repos.aiHub, repos.stickers) } },
+            factory = viewModelFactory { initializer { CoreAgentViewModel(repos.agents, repos.orchestrator, repos.aiHub, repos.stickers, repos.voicePtt) } },
         )
     val stickersVm: StickersViewModel = viewModel(key = "stickers", factory = viewModelFactory { initializer { StickersViewModel(repos.stickers) } })
     val vaultVm: VaultViewModel = viewModel(key = "vault", factory = viewModelFactory { initializer { VaultViewModel(repos.vault, repos.rag) } })
@@ -216,7 +220,10 @@ fun SpatialShell(repos: PotsyRepositories) {
                 },
                 modifier = Modifier.fillMaxSize(),
                 avatarState = avatarState,
-                simulateAudio = coreState.pttActive || coreState.sending || avatarState == AvatarState.AMBIENT_REC,
+                levels = repos.audioLevelBus.audioLevel,
+                // Demo-заглушка PTT/захвата не публикует уровни — рисуем синтетику;
+                // в prod уровни идут из реального захвата/TTS через AudioLevelBus.
+                simulateAudio = repos.voicePtt.simulated && (coreState.pttActive || coreState.sending || avatarState == AvatarState.AMBIENT_REC),
             ) {
                 when (space) {
                     PotsySpace.PULSE ->
@@ -340,6 +347,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                 },
                 modifier = Modifier.align(Alignment.BottomCenter),
                 pttActive = coreState.pttActive,
+                pttEnabled = coreState.voiceReady,
                 onPttPress = coreVm::onPttStart,
                 onPttRelease = coreVm::onPttRelease,
                 expanded = dockExpanded,

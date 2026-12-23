@@ -4,20 +4,16 @@ import com.potslab.potsy.core.common.AppDispatchers
 import com.potslab.potsy.core.common.AppResult
 import com.potslab.potsy.core.common.ClockProvider
 import com.potslab.potsy.core.common.DispatcherProvider
-import com.potslab.potsy.core.contracts.AudioPipelineService
 import com.potslab.potsy.core.contracts.CompanionBleClient
 import com.potslab.potsy.core.contracts.CompanionRepository
 import com.potslab.potsy.core.contracts.McpClient
 import com.potslab.potsy.core.contracts.RagEngine
-import com.potslab.potsy.core.model.AudioLevel
-import com.potslab.potsy.core.model.AudioPipelineState
 import com.potslab.potsy.core.model.AvatarState
 import com.potslab.potsy.core.model.BleCharacteristic
 import com.potslab.potsy.core.model.BleEvent
 import com.potslab.potsy.core.model.CallAction
 import com.potslab.potsy.core.model.CallSession
 import com.potslab.potsy.core.model.CallState
-import com.potslab.potsy.core.model.CaptureEvent
 import com.potslab.potsy.core.model.CompanionButtonProfile
 import com.potslab.potsy.core.model.CompanionDevice
 import com.potslab.potsy.core.model.CompanionLinkState
@@ -30,7 +26,6 @@ import com.potslab.potsy.core.model.OtaCtrlFrame
 import com.potslab.potsy.core.model.PotsyCtrlCodec
 import com.potslab.potsy.core.model.PotsyGatt
 import com.potslab.potsy.core.model.RagHit
-import com.potslab.potsy.core.model.RecordingSource
 import com.potslab.potsy.core.model.Sticker
 import com.potslab.potsy.prod.ble.BlePermissionChecker
 import com.potslab.potsy.prod.ble.CallActionHandler
@@ -68,30 +63,6 @@ class ProdRagEngine : RagEngine {
     override suspend fun indexVault(): Int = 0
 
     override suspend fun hybridSearch(query: String, k: Int): List<RagHit> = emptyList()
-}
-
-/** Prod-аудио: захват и STT-пайплайн — в E4; поток событий безопасно сообщает об этом. */
-class ProdAudioPipelineService(
-    dispatchers: DispatcherProvider = AppDispatchers,
-) : AudioPipelineService {
-
-    @Suppress("unused")
-    private val dispatchers = dispatchers
-    private val _state = MutableStateFlow(AudioPipelineState())
-    private val _recentLevels = MutableStateFlow(AudioLevel.Silent)
-    private val _events = MutableSharedFlow<CaptureEvent>(replay = 1, extraBufferCapacity = 8)
-
-    override val state: StateFlow<AudioPipelineState> = _state.asStateFlow()
-
-    override val recentLevels: StateFlow<AudioLevel> = _recentLevels.asStateFlow()
-
-    override val events: Flow<CaptureEvent> = _events
-
-    override fun startCapture(source: RecordingSource) {
-        _events.tryEmit(CaptureEvent.Error("Аудио-пайплайн будет подключён в E4"))
-    }
-
-    override fun stopCapture() = Unit
 }
 
 /** Prod-MCP: реальный клиент вне скоупа E2 — явные ошибки при подключении/вызове. */

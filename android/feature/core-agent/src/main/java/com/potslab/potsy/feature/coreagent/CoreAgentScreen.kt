@@ -111,7 +111,7 @@ fun CoreAgentScreen(
         if (state.messages.isEmpty()) {
             GlassCard(Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Спросите агента о записях, Vault или звонках — или удерживайте PTT в доке.",
+                    text = "Спросите агента о записях, Vault или звонках — или удерживайте кнопку микрофона в доке.",
                     style = LocalPotsyTypography.current.bodyMedium,
                     color = LocalPotsyColors.current.textSecondary,
                 )
@@ -256,14 +256,8 @@ fun CoreAgentScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.End,
         ) {
-            Text(
-                text = "PTT в доке: запись → thinking → speaking",
-                style = LocalPotsyTypography.current.monoMicro,
-                color = LocalPotsyColors.current.textMuted,
-                modifier = Modifier.weight(1f),
-            )
             PotsyButton(
                 text = "Очистить историю",
                 onClick = onClearHistory,
