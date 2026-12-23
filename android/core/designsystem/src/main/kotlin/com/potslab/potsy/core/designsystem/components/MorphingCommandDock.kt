@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,7 @@ fun MorphingCommandDock(
     onSpaceSelected: (PotsySpace) -> Unit,
     modifier: Modifier = Modifier,
     pttActive: Boolean = false,
+    pttEnabled: Boolean = true,
     onPttPress: () -> Unit = {},
     onPttRelease: () -> Unit = {},
     expanded: Boolean = false,
@@ -265,22 +267,28 @@ fun MorphingCommandDock(
                 }
 
                 // Центральная PTT-кнопка.
+                val pttColors =
+                    when {
+                        !pttEnabled ->
+                            listOf(
+                                colors.textMuted.copy(alpha = 0.45f),
+                                colors.textMuted.copy(alpha = 0.30f),
+                            )
+                        pttPressed || pttActive ->
+                            listOf(colors.neonAmber, colors.neonPulseMagenta)
+                        else -> listOf(colors.neonCyan, colors.neonViolet)
+                    }
                 Box(
                     modifier =
                         Modifier.size(54.dp)
                             .clip(shapes.circle)
-                            .background(
-                                Brush.radialGradient(
-                                    colors =
-                                        if (pttPressed || pttActive) {
-                                            listOf(colors.neonAmber, colors.neonPulseMagenta)
-                                        } else {
-                                            listOf(colors.neonCyan, colors.neonViolet)
-                                        }
-                                )
-                            )
-                            .semantics { contentDescription = "Голос / PTT" }
-                            .pointerInput(Unit) {
+                            .background(Brush.radialGradient(pttColors))
+                            .semantics {
+                                contentDescription = if (pttEnabled) "Голос / PTT" else "Голос недоступен"
+                                if (!pttEnabled) disabled()
+                            }
+                            .pointerInput(pttEnabled) {
+                                if (!pttEnabled) return@pointerInput
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
                                     down.consume()
@@ -298,7 +306,7 @@ fun MorphingCommandDock(
                 ) {
                     PotsyGlyphIcon(
                         glyph = if (pttPressed || pttActive) PotsyGlyph.STOP else PotsyGlyph.MIC,
-                        color = colors.voidBlack,
+                        color = if (pttEnabled) colors.voidBlack else colors.textSecondary,
                         modifier = Modifier.size(24.dp),
                     )
                 }

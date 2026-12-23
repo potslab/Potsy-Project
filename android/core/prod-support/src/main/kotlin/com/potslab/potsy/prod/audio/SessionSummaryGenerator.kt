@@ -33,7 +33,7 @@ sealed class SummaryResult {
     data class Unavailable(val reason: String) : SummaryResult()
 }
 
-interface SessionSummarizer {
+fun interface SessionSummarizer {
     suspend fun generate(sessionId: String, transcriptText: String): SummaryResult
 }
 
@@ -116,7 +116,7 @@ class SessionSummaryGenerator(
         parse: (String) -> T?,
     ): T? {
         val first = complete(messages, config) ?: return null
-        parse(extractJsonObject(first))?.let { return it }
+        runCatching { parse(extractJsonObject(first)) }.getOrNull()?.let { return it }
         val retryMessages =
             messages +
                 ChatMessage(
@@ -127,7 +127,7 @@ class SessionSummaryGenerator(
                 ) +
                 userMessage(RETRY_PROMPT)
         val second = complete(retryMessages, config) ?: return null
-        return parse(extractJsonObject(second))
+        return runCatching { parse(extractJsonObject(second)) }.getOrNull()
     }
 
     private suspend fun complete(

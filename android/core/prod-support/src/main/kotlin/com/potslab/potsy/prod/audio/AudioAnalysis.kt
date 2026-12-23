@@ -202,6 +202,13 @@ class VadSegmenter(
                 if (previous != null) out += previous
                 pending = segment
             }
+            // Пауза закрытия уже больше mergeGapMs — скапливать нельзя: следующий сегмент
+            // с таким зазором склеен быть не может. При равных/перекрывающихся порогах
+            // держим сегмент до следующей речи или flush.
+            if (settings.silencePauseMs > settings.mergeGapMs) {
+                pending?.let { out += it }
+                pending = null
+            }
         }
         activeStartMs = -1L
         activeLastSpeechEndMs = -1L

@@ -97,9 +97,9 @@ class AudioAnalysisTest {
             t += frameMs
         }
         assertThat(finalized).hasSize(1)
-        assertThat(finalized.first().startMs).isEqualTo(200L)
+        assertThat(finalized.first().startMs).isEqualTo(400L)
         assertThat(finalized.first().speechMs).isEqualTo(400L)
-        assertThat(finalized.first().endMs).isEqualTo(600L)
+        assertThat(finalized.first().endMs).isEqualTo(800L)
         assertThat(segmenter.flush()).isEmpty()
     }
 

@@ -1,5 +1,7 @@
 package com.potslab.potsy.prod
 
+import com.potslab.potsy.core.common.AppDispatchers
+import com.potslab.potsy.core.common.AppResult
 import com.potslab.potsy.core.common.ClockProvider
 import com.potslab.potsy.core.common.DispatcherProvider
 import com.potslab.potsy.core.contracts.CompanionBleClient

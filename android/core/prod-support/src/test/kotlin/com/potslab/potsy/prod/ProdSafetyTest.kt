@@ -2,6 +2,7 @@ package com.potslab.potsy.prod
 
 import com.google.common.truth.Truth.assertThat
 import com.potslab.potsy.core.common.AppResult
+import com.potslab.potsy.core.common.AudioLevelBus
 import com.potslab.potsy.core.common.FixedClockProvider
 import com.potslab.potsy.core.contracts.AiHubRepository
 import com.potslab.potsy.core.model.AgentEvent
@@ -59,11 +60,33 @@ class ProdSafetyTest {
         assertThat(tools.definitions()).isNotEmpty()
         assertThat(tools.execute("vault_search", emptyMap()).ok).isFalse()
 
-        val audio = ProdAudioPipelineService(dispatchers)
+        val failingSource =
+            object : com.potslab.potsy.prod.audio.PcmSource {
+                override fun start(
+                    onFrame: (ByteArray) -> Unit,
+                    onError: (String) -> Unit,
+                ): String? = com.potslab.potsy.prod.audio.AndroidPcmSource.ERROR_NO_PERMISSION
+
+                override fun stop() = Unit
+
+                override fun close() = Unit
+            }
+        val audio =
+            com.potslab.potsy.prod.audio.DefaultAudioPipelineService(
+                sourceFactory = { failingSource },
+                transcriber = { _, _ -> com.potslab.potsy.prod.audio.CaptureTranscription(emptyList(), recognized = false) },
+                sessionStore = { "Transcripts/test.md" },
+                audioLevelBus = AudioLevelBus(),
+                clock = clock,
+                audioDir = java.io.File(System.getProperty("java.io.tmpdir"), "potsy-prod-safety-audio"),
+                dispatchers = dispatchers,
+            )
         assertThat(audio.state.value.running).isFalse()
         audio.startCapture(RecordingSource.PHONE)
         val event = audio.events.first()
         assertThat(event).isInstanceOf(CaptureEvent.Error::class.java)
+        assertThat((event as CaptureEvent.Error).message).contains("микрофон")
+        assertThat(audio.state.value.running).isFalse()
 
         val ble = ProdCompanionBleClient(clock)
         val companion = ProdCompanionRepository(ble, clock)

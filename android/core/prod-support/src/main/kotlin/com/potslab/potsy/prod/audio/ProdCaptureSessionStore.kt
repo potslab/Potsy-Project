@@ -54,7 +54,7 @@ class ProdCaptureSessionStore(
         }
         val result =
             runCatching { summarizer.generate(session.sessionId, transcriptText) }
-                .getOrElse { SummaryResult.Unavailable(SummaryResult.REASON_MODEL) }
+                .getOrElse { SummaryResult.Unavailable(SessionSummaryGenerator.REASON_MODEL) }
         when (result) {
             is SummaryResult.Unavailable -> markSummary(session, UNRECOGNIZED_TEXT, stickerCount = 0)
             is SummaryResult.Success -> {

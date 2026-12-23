@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.potslab.potsy.core.common.AudioLevelBus
 import com.potslab.potsy.core.contracts.AgentOrchestrator
 import com.potslab.potsy.core.contracts.AgentRepository
 import com.potslab.potsy.core.contracts.AiHubRepository
@@ -17,6 +18,7 @@ import com.potslab.potsy.core.contracts.StickerRepository
 import com.potslab.potsy.core.contracts.TelephonyGateway
 import com.potslab.potsy.core.contracts.TelephonyRepository
 import com.potslab.potsy.core.contracts.VaultRepository
+import com.potslab.potsy.core.contracts.VoicePttController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -40,6 +42,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var vaultRepository: VaultRepository
     @Inject lateinit var ragEngine: RagEngine
     @Inject lateinit var audioPipelineService: AudioPipelineService
+    @Inject lateinit var voicePttController: VoicePttController
+    @Inject lateinit var audioLevelBus: AudioLevelBus
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +63,8 @@ class MainActivity : ComponentActivity() {
                 vault = vaultRepository,
                 rag = ragEngine,
                 audioPipeline = audioPipelineService,
+                voicePtt = voicePttController,
+                audioLevelBus = audioLevelBus,
             )
         setContent { SpatialShell(repos = repos) }
     }

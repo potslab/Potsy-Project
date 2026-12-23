@@ -6,6 +6,7 @@ import com.potslab.potsy.core.contracts.AgentOrchestrator
 import com.potslab.potsy.core.contracts.AgentRepository
 import com.potslab.potsy.core.contracts.AiHubRepository
 import com.potslab.potsy.core.contracts.StickerRepository
+import com.potslab.potsy.core.contracts.VoicePttController
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AgentSource
 import com.potslab.potsy.core.model.AgentTurn
@@ -15,11 +16,13 @@ import com.potslab.potsy.core.model.CallDraft
 import com.potslab.potsy.core.model.ChatMessage
 import com.potslab.potsy.core.model.ChatRole
 import com.potslab.potsy.core.model.ContextChip
+import com.potslab.potsy.core.model.PttPhase
 import com.potslab.potsy.core.model.RoutingProfile
 import com.potslab.potsy.core.model.Sticker
 import com.potslab.potsy.core.model.StickerStatus
 import com.potslab.potsy.core.model.ToolCallStatus
 import com.potslab.potsy.core.model.ToolTrace
+import com.potslab.potsy.core.model.VoicePttState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,6 +50,8 @@ data class CoreAgentUiState(
     val selectedChipIds: Set<String> = emptySet(),
     val avatarState: AvatarState = AvatarState.IDLE,
     val pttActive: Boolean = false,
+    /** Настроены ли STT и TTS в AI Hub (P0-2: при false PTT в доке disabled, показывается подсказка). */
+    val voiceReady: Boolean = true,
     val sending: Boolean = false,
     val pendingCall: AgentCallPreview? = null,
     val collapsedTracePanels: Set<String> = emptySet(),
@@ -94,9 +99,18 @@ class CoreAgentViewModel(
     private val orchestrator: AgentOrchestrator,
     private val aiHub: AiHubRepository,
     private val stickerRepository: StickerRepository,
+    private val voicePtt: VoicePttController? = null,
 ) : ViewModel() {
 
-    private val _ui = MutableStateFlow(CoreAgentUiState(profile = aiHub.routingProfile.value))
+    private val realVoice: Boolean = voicePtt != null && !voicePtt.simulated
+
+    private val _ui =
+        MutableStateFlow(
+            CoreAgentUiState(
+                profile = aiHub.routingProfile.value,
+                voiceReady = voicePtt?.state?.value?.voiceReady ?: true,
+            )
+        )
     val uiState: StateFlow<CoreAgentUiState> = _ui.asStateFlow()
 
     private var repoMessages: List<ChatMessage> = emptyList()
@@ -131,6 +145,14 @@ class CoreAgentViewModel(
         }
         viewModelScope.launch {
             aiHub.routingProfile.collect { profile -> _ui.update { it.copy(profile = profile) } }
+        }
+        if (realVoice && voicePtt != null) {
+            val controller = voicePtt
+            viewModelScope.launch { controller.state.collect { voice -> applyVoiceState(voice) } }
+            // Смена настроек в AI Hub (STT/TTS/профиль) перепроверяет готовность голоса.
+            viewModelScope.launch { aiHub.sttSettings.collect { controller.refresh() } }
+            viewModelScope.launch { aiHub.ttsSettings.collect { controller.refresh() } }
+            viewModelScope.launch { aiHub.routingProfile.collect { controller.refresh() } }
         }
     }
 
@@ -220,6 +242,16 @@ class CoreAgentViewModel(
     }
 
     fun onPttStart() {
+        if (realVoice && voicePtt != null) {
+            if (!_ui.value.voiceReady) {
+                voicePtt.refresh()
+                val hint = voicePtt.state.value.notice ?: VOICE_NOT_CONFIGURED
+                _ui.update { it.copy(statusNote = hint) }
+                return
+            }
+            voicePtt.press()
+            return
+        }
         if (_ui.value.pttActive) return
         _ui.update {
             it.copy(pttActive = true, avatarState = AvatarState.LISTENING, statusNote = "Запись голоса…")
@@ -227,11 +259,73 @@ class CoreAgentViewModel(
     }
 
     fun onPttRelease() {
+        if (realVoice && voicePtt != null) {
+            voicePtt.release()
+            return
+        }
         if (!_ui.value.pttActive) return
         _ui.update {
             it.copy(pttActive = false, avatarState = AvatarState.THINKING, statusNote = "Распознаю речь…")
         }
         send(CoreAgentUiState.VOICE_PROMPT)
+    }
+
+    override fun onCleared() {
+        if (realVoice && voicePtt != null && voicePtt.state.value.phase != PttPhase.IDLE) {
+            voicePtt.cancel()
+        }
+        super.onCleared()
+    }
+
+    private fun applyVoiceState(voice: VoicePttState) {
+        _ui.update { state ->
+            when (voice.phase) {
+                PttPhase.LISTENING ->
+                    state.copy(
+                        voiceReady = true,
+                        pttActive = true,
+                        avatarState = AvatarState.LISTENING,
+                        statusNote = voice.notice ?: "Слушаю…",
+                        error = null,
+                    )
+                PttPhase.THINKING ->
+                    state.copy(
+                        voiceReady = true,
+                        pttActive = false,
+                        avatarState = AvatarState.THINKING,
+                        statusNote = voice.notice ?: "Думаю…",
+                        error = null,
+                    )
+                PttPhase.SPEAKING ->
+                    state.copy(
+                        voiceReady = true,
+                        pttActive = false,
+                        avatarState = AvatarState.SPEAKING,
+                        statusNote = voice.notice ?: "Отвечаю…",
+                        error = null,
+                    )
+                PttPhase.ERROR ->
+                    state.copy(
+                        voiceReady = voice.voiceReady,
+                        pttActive = false,
+                        avatarState = AvatarState.OFFLINE_ERROR,
+                        statusNote = null,
+                        error = voice.error ?: "Не удалось выполнить голосовой запрос",
+                    )
+                PttPhase.IDLE ->
+                    state.copy(
+                        voiceReady = voice.voiceReady,
+                        pttActive = false,
+                        avatarState = if (state.sending) AvatarState.THINKING else AvatarState.IDLE,
+                        statusNote = voice.notice,
+                        error = voice.error,
+                    )
+            }
+        }
+    }
+
+    private companion object {
+        const val VOICE_NOT_CONFIGURED = "Настройте STT и TTS в AI Hub"
     }
 
     fun acceptProposal(sticker: Sticker) {

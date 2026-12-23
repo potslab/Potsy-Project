@@ -13,7 +13,7 @@ import com.potslab.potsy.core.engine.openai.WavCodec
 import com.potslab.potsy.core.model.AgentEvent
 import com.potslab.potsy.core.model.AudioLevel
 import com.potslab.potsy.core.model.PttPhase
-import com.potslab.potsy.core.model.PttState
+import com.potslab.potsy.core.model.VoicePttState
 import com.potslab.potsy.core.model.SttEvent
 import com.potslab.potsy.core.model.SttSettings
 import com.potslab.potsy.core.model.TtsSettings
@@ -50,10 +50,10 @@ class DefaultVoicePttController(
 ) : VoicePttController {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.io)
-    private val _state = MutableStateFlow(PttState(phase = PttPhase.IDLE, voiceReady = true))
+    private val _state = MutableStateFlow(VoicePttState(phase = PttPhase.IDLE, voiceReady = true))
     private val _levels = MutableStateFlow(AudioLevel.Silent)
 
-    override val state: StateFlow<PttState> = _state.asStateFlow()
+    override val state: StateFlow<VoicePttState> = _state.asStateFlow()
 
     override val levels: StateFlow<AudioLevel> = _levels.asStateFlow()
 
@@ -111,7 +111,7 @@ class DefaultVoicePttController(
         job = null
         activeTurnId?.let { turnId -> runCatching { orchestrator.cancelTurn(turnId) } }
         activeTurnId = null
-        _levels.value = AudioLevel.Silent
+        resetLevels()
         _state.update { current -> current.copy(phase = PttPhase.IDLE, notice = VoiceErrorText.CANCELLED, error = null) }
     }
 
@@ -120,7 +120,7 @@ class DefaultVoicePttController(
         if (!readiness.ready) {
             holding = false
             _state.value =
-                PttState(
+                VoicePttState(
                     phase = PttPhase.IDLE,
                     voiceReady = false,
                     notice = readiness.hint ?: VoiceErrorText.NOT_CONFIGURED,
@@ -146,7 +146,7 @@ class DefaultVoicePttController(
             fail(recordingErrorMessage(startError))
             return
         }
-        _state.value = PttState(phase = PttPhase.LISTENING, voiceReady = true, notice = "Слушаю…")
+        _state.value = VoicePttState(phase = PttPhase.LISTENING, voiceReady = true, notice = "Слушаю…")
         if (!holding) {
             // Пользователь отпустил кнопку, пока проверялись настройки/стартовал микрофон.
             val pcm = stopCaptureSource()
@@ -172,7 +172,7 @@ class DefaultVoicePttController(
         val source = captureSource
         captureSource = null
         runCatching { source?.stop() }
-        _levels.value = AudioLevel.Silent
+        resetLevels()
         return synchronized(captureBuffer) { captureBuffer.toByteArray() }
     }
 
@@ -213,13 +213,14 @@ class DefaultVoicePttController(
             }
         _state.update { it.copy(phase = PttPhase.THINKING, transcript = transcript, notice = "Думаю…", error = null) }
         val answer = requestAgent(transcript) ?: return
-        _state.update { it.copy(phase = PttPhase.SPEAKING, answer = answer, notice = "Отвечаю…", error = null) }
+        _state.update { it.copy(phase = PttPhase.THINKING, answer = answer, notice = "Отвечаю…", error = null) }
         when (val speech = synthesize(answer)) {
             is SpeechOutcome.Failed -> {
                 fail(speech.message)
                 return
             }
             is SpeechOutcome.Audio -> {
+                _state.update { it.copy(phase = PttPhase.SPEAKING, answer = answer, notice = "Отвечаю…", error = null) }
                 try {
                     player.play(speech.pcm, speech.sampleRate) { level -> publishLevel(level) }
                 } catch (e: CancellationException) {
@@ -230,7 +231,7 @@ class DefaultVoicePttController(
                 }
             }
         }
-        _levels.value = AudioLevel.Silent
+        resetLevels()
         _state.update { it.copy(phase = PttPhase.IDLE, notice = null, error = null) }
     }
 
@@ -301,13 +302,11 @@ class DefaultVoicePttController(
         val merged = ByteArrayOutputStream()
         var sampleRate = TTS_DEFAULT_SAMPLE_RATE
         var failure: String? = null
-        val analyzer = AudioLevelAnalyzer()
         try {
             tts.synthesize(text, null, ttsSettings().speed).collect { chunk ->
                 if (chunk.data.isNotEmpty()) {
                     sampleRate = chunk.sampleRate
                     merged.write(chunk.data)
-                    publishLevel(analyzer.analyze(chunk.data))
                 }
             }
         } catch (e: CancellationException) {
@@ -324,13 +323,18 @@ class DefaultVoicePttController(
     private fun fail(message: String) {
         holding = false
         activeTurnId = null
-        _levels.value = AudioLevel.Silent
+        resetLevels()
         _state.update { it.copy(phase = PttPhase.ERROR, notice = null, error = message) }
     }
 
     private fun publishLevel(level: AudioLevel) {
         _levels.value = level
         audioLevelBus.publish(level)
+    }
+
+    private fun resetLevels() {
+        _levels.value = AudioLevel.Silent
+        audioLevelBus.publish(AudioLevel.Silent)
     }
 
     private sealed class SttOutcome {

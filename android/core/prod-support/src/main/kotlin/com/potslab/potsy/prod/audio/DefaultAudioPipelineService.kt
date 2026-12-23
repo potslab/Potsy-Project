@@ -35,7 +35,7 @@ data class CaptureTranscription(
     val recognized: Boolean,
 )
 
-interface CaptureTranscriber {
+fun interface CaptureTranscriber {
     suspend fun transcribe(wavFile: File, sessionId: String): CaptureTranscription
 }
 
@@ -116,7 +116,7 @@ data class CapturedSession(
     val waveform: List<Float>,
 )
 
-interface CaptureSessionStore {
+fun interface CaptureSessionStore {
     /** Сохранить сессию и вернуть путь заметки в Vault (`Transcripts/…`). */
     suspend fun save(session: CapturedSession): String
 
@@ -217,6 +217,7 @@ class DefaultAudioPipelineService(
                     route = route,
                 )
             _recentLevels.value = AudioLevel.Silent
+            audioLevelBus.publish(AudioLevel.Silent)
             capture.ready = true
         }
         PotsyAudioRuntime.onStopRequested = { stopCapture() }
@@ -251,6 +252,8 @@ class DefaultAudioPipelineService(
             if (active === capture) active = null
             if (active == null) {
                 _state.value = _state.value.copy(running = false, vadActive = false)
+                _recentLevels.value = AudioLevel.Silent
+                audioLevelBus.publish(AudioLevel.Silent)
                 PotsyAudioRuntime.onStopRequested = null
             }
         }
@@ -321,6 +324,7 @@ class DefaultAudioPipelineService(
             if (active == null) {
                 _state.value = AudioPipelineState()
                 _recentLevels.value = AudioLevel.Silent
+                audioLevelBus.publish(AudioLevel.Silent)
                 PotsyAudioRuntime.onStopRequested = null
             }
         }
@@ -417,7 +421,7 @@ class DefaultAudioPipelineService(
         @Volatile var fileError: Throwable? = null
         var elapsedMs = 0L
         var frames = 0
-        var lastLevelEmitMs = Long.MIN_VALUE
+        var lastLevelEmitMs = -LEVEL_INTERVAL_MS
         val waveform = ArrayList<Float>()
         val segments = ArrayList<VadSegment>()
     }

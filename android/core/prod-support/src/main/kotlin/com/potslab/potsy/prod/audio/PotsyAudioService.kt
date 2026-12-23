@@ -7,12 +7,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 
 /**
  * Foreground-сервис захвата аудио (тип `microphone|connectedDevice`): держит уведомление
  * «Идёт запись» с кнопкой «Стоп» и делегирует остановку [AudioPipelineService] через
- * [PotsyAudioRuntime]. Стартует только по явному действию пользователя (старт захвата/PTT).
+ * [PotsyAudioRuntime]. Стартует только по явному действию пользователя (старт захвата).
  */
 class PotsyAudioService : Service() {
 
@@ -27,7 +29,7 @@ class PotsyAudioService : Service() {
             }
             else -> {
                 PotsyAudioNotifications.ensureChannel(this)
-                startForeground(PotsyAudioNotifications.NOTIFICATION_ID, PotsyAudioNotifications.build(this))
+                startCaptureForeground()
             }
         }
         return START_NOT_STICKY
@@ -37,6 +39,19 @@ class PotsyAudioService : Service() {
         runCatching { PotsyAudioRuntime.requestStop() }
         stopForegroundCompat()
         super.onDestroy()
+    }
+
+    private fun startCaptureForeground() {
+        val notification = PotsyAudioNotifications.build(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                PotsyAudioNotifications.NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
+            )
+        } else {
+            startForeground(PotsyAudioNotifications.NOTIFICATION_ID, notification)
+        }
     }
 
     private fun stopForegroundCompat() {
