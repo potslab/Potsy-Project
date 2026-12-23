@@ -1,72 +1,75 @@
-# HANDOFF — пауза 2026-12-22 21:40 MSK (выключение хоста по команде владельца)
+# HANDOFF — итог M0 / релиз `v0.1.0-alpha` (2026-12-23)
 
-Точка продолжения работы. Прошлый статус-снимок 21.12 — в `docs/STATUS.md` (исторический).
+Рабочий прототип M0 собран и принят независимым ревью R3 (`ACCEPT`, `docs/reviews/REVIEW_M0_R2.md`).
+Этот файл — актуальный снимок; прошлая пауза — в `docs/STATUS.md` (исторический).
 
-## 1. Как остановлено
-- Воркер `kodi` на **E4** (`t_883d1ba8`) снят (`reclaim`), карточка переведена в `blocked (needs_input)`:
-  «Пауза по команде владельца: хост выключается. Снапшот — ветка wip/e4-voice».
-- Незакоммиченные правки E4 сохранены в ветке **`wip/e4-voice`** (`50ed5da`, запушена на GitHub):
-  `VoiceContracts.kt`, `Voice.kt`, `MockVoicePttController.kt`, `MockContractsModule.kt`,
-  `core/prod-support/audio/*` (`DefaultAudioPipelineService.kt`, `DefaultVoicePttController.kt`,
-  `PcmAudioSource.kt`, `PotsyAudioService.kt`, `AudioAnalysis.kt`), `prod-support/AndroidManifest.xml`,
-  `ProdMisc.kt` (−заглушка). **Сборка/тесты не подтверждены** — воркер остановлен посреди работы.
-- `main` чистый, запушен: HEAD `2f70b65` (E5-fix поверх `17cd572` E5).
-- Gradle-демон остановлен, эмулятор не запущен, активных воркеров нет, плата не была подключена.
+## 1. Что готово
+- **Android** (`android/`, 18 модулей, flavors `demo`/`prod`):
+  - `:core:engine-openai` (E1): OkHttp-клиент, OpenAI-compatible LLM (SSE + tool calling), embeddings,
+    STT, TTS, Air-Gap (`NetworkGate`, ручные редиректы через гейт), журнал сети;
+  - `:core:prod-support` (E2–E5): постоянные настройки (DataStore + SafeStorage/Keystore), AI Hub на
+    реальных провайдерах, история чата/трейсов в Room, `RoutingLlmProvider`, `DefaultAgentOrchestrator`
+    (ReAct, подтверждения, лимиты, артефакты), `DefaultDeviceTools` + `PermissionResolver`;
+    голосовой пайплайн `audio/*` (`AudioRecord` 16 кГц, energy-VAD/уровни, WAV → STT →
+    Room/Transcripts, авто-саммари/стикеры, PTT `LISTENING→THINKING→SPEAKING` через `TtsProvider` +
+    `AudioTrack`, runtime-запрос `RECORD_AUDIO`, `PotsyAudioService` foreground, «Записать» в Pulse);
+    реальный BLE-стек Potsy Link v1 `ble/*` (GATT server/периферия, реклама `Potsy` + UUID,
+    `PairingMachine` — LE SC passkey + `PAIR_HELLO/ACCEPT/REJECT`, `NotifyPump`, чанки ≤ MTU-3,
+    `UI_STATE`/`CHAT_STREAM`/`STICKER_ALERT`/`CALL_STATE`/`CALL_ACTION`/`OTA_CTRL`, `PING/PONG`,
+    `TIME_SYNC`); Vault/RAG/MCP — безопасные заглушки без падений.
+  - `:app` + 8 feature-модулей (K1–K4, R2): 5 пространств (`Pulse`, `Core`, `Stickers`, `Vault`,
+    `Link`), `SpatialShell` + `MorphingCommandDock` (поднят над системной навигацией:
+    `navigationBarsPadding`), 3D-частицы `PotsyParticleAvatar`, дизайн-токены, телефония Режим B
+    (CallScreeningService, CallLog/Contacts, WorkManager-расписание, секретарь).
+  - R1 REWORK (R2) закрыт: P0-1/P0-2, P1-1…P1-10, P2; миграция `pinned` (D-1) исправлена;
+    `docs` синхронизированы (D2/R3).
+- **Прошивка** (`firmware/`, форк CoPots GPL-3.0-or-later): Potsy Link v1 — BLE GATT-клиент
+  (NimBLE central, LE SC passkey, bond), экраны Idle/Agent/Stickers/Call/Menu, кнопки TALK/UP/DOWN,
+  офлайн-демо, PTT Opus; merged-образ пишется на `0x0`. На железе не проверялось.
+- **Документация**: `docs/00`–`docs/11`, отчёты `docs/reviews/{REVIEW_M0,REVIEW_M0_R2,DOCS_ALIGNMENT,DESIGN_REVIEW}.md`.
 
-## 2. Доска `potsy`
-| Карточка | Статус | Примечание |
-|---|---|---|
-| K1–K4, F1, T2, D1, D2, J1, E1, E2, E3, E5 (+E5-fix), docs/02 | **done** | приняты ревью Linus (E5 — 21:07 22.12) |
-| **E4** `t_883d1ba8` (kodi) | **blocked** | голосовой пайплайн; снапшот `wip/e4-voice` |
-| **R2** `t_434a968a` (kodi, parent E4) | todo | REWORK по R1 (`docs/reviews/REVIEW_M0.md` §4): P0-1, P0-2, P1-1…P1-9, P2-1…P2-6 |
-| **R3** `t_f219d799` (linus, parent R2) | todo | повторное ревью M0 после REWORK (ACCEPT/REWORK) |
+## 2. Доска `potsy` — все задачи закрыты
+`done`: K1–K4, F1, T2, D1, D2, J1, R1, R2, R3, E1–E5 (+ fix-коммиты), docs/02.
+R3 (`t_f219d799`) — `ACCEPT`. Открытых P0/P1 нет.
 
-R1 (`t_51fc1785`) — `done` с вердиктом **REWORK**: сборки/тесты/прошивка/доки зелёные, но 2 P0 +
-10 P1 (UI/design, `MIGRATION_1_2`/`pinned`, BLE-контракт звонка). P1-10 (CALL_STATE/CALL_ACTION)
-закрыт в E5.
+## 3. Артефакты релиза `v0.1.0-alpha`
+- GitHub Release: https://github.com/potslab/Potsy-Project/releases/tag/v0.1.0-alpha
+  - `potsy-android-prod-debug.apk` — основной APK (реальные провайдеры);
+  - `potsy-android-demo-debug.apk` — витрина на mock-данных;
+  - `potsy-xiaozhi-cube-154-merged.bin` (sha256 `9bf184cd…2a58`, 1 072 816 Б);
+  - `potsy-zhengchen-154-merged.bin` (sha256 `6c6be39a…8df877`, 1 076 416 Б);
+  - `SHA256SUMS.firmware`, `SHA256SUMS`.
+- Локальная копия APK: `/home/al/code/potsy-release-artifacts/` (prod/demo, sha256 в имени).
+- Скриншоты: `release/screenshots/{m0,m0_r2_fix*,m0_r3,design}`.
 
-## 3. Что готово на `main` (`2f70b65`)
-- **E1** `:core:engine-openai` (OkHttp, SSE, tool calling, `/models`, embeddings, STT, TTS, Air-Gap + network log).
-- **E3/E2** prod: `DefaultAgentOrchestrator` (ReAct, подтверждения, лимиты), `DefaultDeviceTools`,
-  `PermissionResolver`, постоянное хранилище настроек и ключей, AI Hub на реальных провайдерах,
-  история чата в Room.
-- **K4**: телефония Android (CallScreeningService, журнал/контакты, WorkManager-расписание, секретарь, маршруты аудио).
-- **E5**: реальный BLE-стек Potsy Link v1 (`PotsyGattServer`: GATT server/периферия, реклама
-  `Potsy` + UUID, pairing через системный LE SC passkey + `PAIR_HELLO/ACCEPT/REJECT`, `PING/PONG`,
-  `TIME_SYNC`, `UI_STATE`, `CHAT_STREAM`, `STICKER_ALERT`, `CALL_STATE/CALL_ACTION`, `OTA_CTRL`,
-  чанкование по MTU, обработка разрешений) + кодеки в `:core:model`. Закрыт P1-10.
+## 4. Как тестировать
+1. **Телефон**: установить `potsy-android-prod-debug.apk` (Android 10+). В приложении:
+   Link → AI Hub → добавить OpenAI-compatible провайдера (Base URL `https://.../v1` или LAN-адрес
+   локального сервера — Ollama/llama.cpp/OmniRoute), ключ, «Тест», выбрать модели Main/Summarizer,
+   STT и TTS. Проверить: чат в Core (текст + PTT), «Записать» в Pulse (транскрипт/саммари), стикеры,
+   звонки, AI Hub, Air-Gap в «Системе». Эмулятор на рабочем столе не запускать — владелец проверяет на
+   телефоне (headless-эмулятор `pots_test` — только для техпроверок).
+2. **Кубик**: подключить USB-C (data) → `/dev/ttyACM0` (если нет — BOOT+RST). Прошить:
+   ```
+   esptool --chip esp32s3 -p /dev/ttyACM0 -b 460800 --before default_reset --after hard_reset \
+     write_flash -z --flash-mode dio --flash-size 16MB --flash-freq 80m 0x0 \
+     release/firmware/potsy-xiaozhi-cube-154-merged.bin
+   ```
+   После перезагрузки: Idle (часы, Потсик, OFFLINE). Привязка: на кубике `UP`/`DOWN` → Menu →
+   «Привязать телефон» (TALK) → 6-значный код; в приложении Link → Компаньон → «Привязать», ввести
+   код в системном диалоге. Детали — `firmware/README.md`, `docs/08` §4.4.
 
-## 4. Артефакты
-- **APK** (сборка 19:14 из `156cae7`, ДО E5): `/home/al/code/potsy-release-artifacts/` —
-  `potsy-prod-debug-156cae7.apk` (21 274 701 Б, sha256 `0f0e2018…f7dff`),
-  `potsy-demo-debug-156cae7.apk`. Prod APK установлен и запущен на эмуляторе (без краша).
-  **В нём ещё нет реального BLE-стека E5** — после продолжения пересобрать APK из `main`.
-- **Прошивка** (`release/firmware/`, сборка T2 от 22.12 14:30, `sha256sum -c` — OK):
-  - `potsy-xiaozhi-cube-154-merged.bin` — 1 072 816 Б, sha256 `9bf184cdf852e658ff30ebda2a265285a0eb106ee66d28e52addf7645cb52a58`;
-  - `potsy-zhengchen-154-merged.bin` — 1 076 416 Б, sha256 `6c6be39affa6924b13796fca7a71df5e13db5889a5c6c2cd3065c8de378df877`;
-  - инструкция прошивки/привязки — `firmware/README.md` §«Как прошить и привязать к телефону».
-  - На физических платах не прошивалось (плата не подключена).
-- **Скриншоты**: `release/screenshots/m0/` (R1), `release/screenshots/design/` (J1, 28 шт.).
-- **Отчёты**: `docs/reviews/REVIEW_M0.md` (R1 REWORK), `docs/reviews/DOCS_ALIGNMENT.md`,
-  `docs/reviews/DESIGN_REVIEW.md`.
-- **Kanban-тела**: `.kanban/*.md` (не в git: `.kanban/` в `.gitignore`).
+## 5. Что осталось (после M0, не блокирует прототип)
+- Проверка на железе: прошивка, спаривание, экран/кнопки/звук, живой обмен с телефоном (нужно
+  согласие владельца и подключённая плата).
+- P2-доводка UI (R3-P2-1…3, 6 и отложенные пункты `DESIGN_REVIEW.md` §4).
+- Локальные on-device движки: LiteRT-LM (MVP-2), sherpa-onnx GigaAM/Piper (MVP-3).
+- Vault SAF + гибридный RAG (MVP-4), MCP-клиент, SIP/Режим A, персистентность Pulse/Stickers,
+  Opus-кодек/ring buffer и ESP32 audio-маршрут, `AudioCleanupWorker`, релизная подпись APK.
+- Трекер — доска `potsy`; бэклог — `docs/10`.
 
-## 5. Как продолжить
-1. Поднять шлюз Hermes (диспетчер Kanban), если не поднят: `hermes gateway status` / `hermes gateway start`.
-2. Продолжить **E4**: снять блок `hermes kanban --board potsy unblock t_883d1ba8` (упадёт в todo/ready)
-   или `promote`. Kodi лучше начать с проверки `git log --oneline main..wip/e4-voice` и мержа/просмотра
-   `50ed5da`, затем `./gradlew --offline assembleDemoDebug assembleProdDebug testDemoDebugUnitTest testProdDebugUnitTest`.
-3. После E4 (review → approve) автоматически: **R2 → R3**. После R3 ACCEPT:
-   пересобрать APK, подключить кубик и прошить, проверить привязку/голос, затем релиз `v0.1.0-alpha`
-   (`scripts/publish-release.sh`) и обновить `docs/00`.
-4. Проверки на хосте: `hermes kanban --board potsy list`; `git -C /home/al/code/potsy log --oneline -5`;
-   AVD `pots_test` (`scripts/start-emulator.sh`).
-
-## 6. Ожидания и ограничения
-- Прототип на `main` умеет: чат/агент с реальными OpenAI-compatible LLM (облако или локальный сервер
-  в LAN), embeddings, STT/TTS через OpenAI-compatible API, Air-Gap, телефонные интеграции Android,
-  BLE-стек к кубику (E5). Голосовой захват/VAD/озвучка в приложении (E4) — в работе.
-- Локальные модели на устройстве (LiteRT-LM, sherpa-onnx GigaAM/Piper) — этап M1 (вне текущей очереди,
-  см. `docs/10`); реализованы OpenAI-compatible адаптеры и интерфейсы под локальные движки.
-- Дефекты R1 (P0/P1) ещё чинятся в R2; `wip/e4-voice` неверифицирован.
-- Ограничение Android: захват SIM-аудио сторонним приложением невозможен (`docs/07`); полный дуплекс — VoIP/SIP.
+## 6. Полезные команды
+- `hermes kanban --board potsy list`
+- `cd android && ./gradlew --offline assembleDemoDebug assembleProdDebug testDemoDebugUnitTest testProdDebugUnitTest`
+- `cd firmware/sdk/firmware/esp32 && pio run -e xiaozhi-cube-154 && pio run -e zhengchen-154`
+- `scripts/publish-release.sh v0.1.0-alpha` — публикация релиза (APK + прошивки + SHA256SUMS).

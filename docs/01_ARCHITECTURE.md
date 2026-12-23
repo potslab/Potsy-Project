@@ -210,8 +210,10 @@ SafeStorage). Hilt-модули:
   `ProdRagEngine`, `ProdMcpClient`, `ProdCompanionBleClient`,
   `ProdCompanionRepository`, аудио E4 (`DefaultAudioPipelineService`, `PotsyAudioService`,
   `ProdCaptureSessionStore`, `SessionSummaryGenerator`, `DefaultVoicePttController`,
-  `AndroidPcmSource`/`AndroidTtsAudioPlayer`, `AndroidMicPermissionGate`); Vault/RAG/MCP/BLE — безопасные заглушки до
-  следующих задач, оркестратор/инструменты/маршрутизация — E3, аудио — E4,
+  `AndroidPcmSource`/`AndroidTtsAudioPlayer`, `AndroidMicPermissionGate`), BLE-стек E5 (`ble/*`:
+  `PotsyBleTransport`/`AndroidPotsyBleTransport`, `PotsyLinkSession`, `PotsyGattSpec`, `PairingMachine`,
+  `NotifyPump`, `CallActionHandler`, `BlePermissionChecker`); Vault/RAG/MCP — безопасные заглушки до
+  следующих задач, оркестратор/инструменты/маршрутизация — E3, аудио — E4, BLE — E5,
   `ProdStubs.kt` удалён);
   `ProdTelephonyModule` — `PotsyDatabase.build`, `AndroidTelephonyGateway`,
   `ProductionTelephonyRepository` (Режим B).
