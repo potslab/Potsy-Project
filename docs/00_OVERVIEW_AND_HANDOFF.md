@@ -74,6 +74,32 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 - Demo-APK ставится и стартует на эмуляторе; экраны 5 пространств и overlay проверены
   скриншотами ревью (K3 — `5f32897`, K4 — `74b509a`).
 
+Проверено в R2-fix3 (edge-to-edge + требование владельца 23.12: нижний док над системной
+навигационной панелью; дата среза 2026-12-23, дерево `/home/al/code/potsy`, база коммита
+`9bc1f07` + коммит R2-fix3):
+
+- `SpatialShell`: `MorphingCommandDock` — `Modifier.align(Alignment.BottomCenter).navigationBarsPadding()`;
+  `voiceDockNotice` — `navigationBarsPadding()`; нижние `contentPadding` PULSE/STICKERS/VAULT/Core
+  и `linkPadding` — `dimens.dockClearance + navBottom`, где
+  `navBottom = WindowInsets.navigationBars.getBottom(...)` (высота системной панели).
+  Overlay-экран `OutgoingCallPreviewScreen` (`TelephonyScreens.kt:798`) не тронут: у него свой
+  `navigationBarsPadding()` внутри `systemBarsPadding()`-контейнера, inset не удваивается.
+- Гейт `EdgeToEdgeDockGateTest` (4 теста, demo+prod): source-проверка `navigationBarsPadding()`
+  на доке и подсказке + `dockClearance + navBottom` во всех нижних отступах; до правки 4/4 FAILED,
+  после — зелёный.
+- `./gradlew --offline assembleDemoDebug assembleProdDebug testDemoDebugUnitTest testProdDebugUnitTest`
+  → `BUILD SUCCESSFUL` (EXIT=0); APK: `app-demo-debug.apk` 20 656 608 Б,
+  `app-prod-debug.apk` 21 228 914 Б.
+- Unit-тесты: 81 XML-файл (77 уникальных сьютов) / **478** тестов / 0 fail / 0 err / 0 skip
+  (`@Test` в исходниках HEAD+новый файл = 474; app-тесты исполняются в demo и prod).
+- Эмулятор `emulator-5554` (AVD `pots_test`, API 34, 1080×2400, 420dpi, gesture nav, headless):
+  `dumpsys window` — `navigationBars frame=[0,2337][1080,2400]` (63 px = 24 dp);
+  `uiautomator` — `Голос / PTT [469,2182][611,2324]`, `Пространства [246,2190][372,2316]`,
+  `Раскрыть док [708,2190][834,2316]`, веер `[151,1916]…[929,2094]` (до фикса PTT
+  `[469,2245][611,2387]` — 50 px низа кнопки в системной панели). Кадры:
+  `release/screenshots/m0_r2_fix3/01_core.png`, `02_dock_fan.png`, `03_pulse.png` (на Core и Pulse
+  между доком и полосой жеста виден зазор).
+
 Проверено в R2-fix2 (замечание R2-fix-ревью linus по P1-6/P1-7 на Core; дата среза
 2026-12-23, дерево `/home/al/code/potsy`, база коммита `579d393` + коммит R2-fix2):
 

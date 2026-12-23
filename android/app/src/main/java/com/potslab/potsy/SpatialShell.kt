@@ -14,9 +14,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Text
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -140,6 +144,8 @@ fun SpatialShell(repos: PotsyRepositories) {
     val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
     val appContext = LocalContext.current.applicationContext
+    // Высота системной панели навигации: док поднят над ней (enableEdgeToEdge), контент и подсказка — тоже.
+    val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
 
     val pulseVm: PulseViewModel =
         viewModel(
@@ -276,7 +282,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                                 overlay = ShellOverlay.Recording(id)
                             },
                             onToggleCapture = pulseVm::onToggleCapture,
-                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance + navBottom),
                         )
                     PotsySpace.CORE ->
                         CoreAgentScreen(
@@ -297,6 +303,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                             },
                             onClearHistory = coreVm::clearHistory,
                             modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.coreContentTop, bottom = dimens.dockClearance + navBottom),
                         )
                     PotsySpace.STICKERS ->
                         StickersScreen(
@@ -312,7 +319,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                             onEditSubtitleChange = stickersVm::updateEditSubtitle,
                             onSaveEdit = { stickersVm.saveEdit(true) },
                             onCloseEdit = stickersVm::closeEdit,
-                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance + navBottom),
                         )
                     PotsySpace.VAULT ->
                         VaultScreen(
@@ -338,7 +345,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                             onRunSearch = vaultVm::runSearch,
                             onReindex = vaultVm::reindex,
                             onOpenGraph = { overlay = ShellOverlay.Graph },
-                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance),
+                            contentPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.hudContentTop, bottom = dimens.dockClearance + navBottom),
                         )
                     PotsySpace.LINK ->
                         LinkTabs(
@@ -395,7 +402,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                     spaceName = space.name
                     overlay = null
                 },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                 pttActive = coreState.pttActive,
                 pttEnabled = coreState.voiceReady,
                 onPttPress = coreVm::onPttStart,
@@ -414,6 +421,7 @@ fun SpatialShell(repos: PotsyRepositories) {
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
                             .padding(horizontal = dimens.xl)
                             .padding(bottom = LocalPotsyDimens.current.dockHeight + dimens.md)
                             .clip(LocalPotsyShapes.current.pill)
@@ -522,7 +530,8 @@ private fun LinkTabs(
 ) {
     val dimens = LocalPotsyDimens.current
     val colors = LocalPotsyColors.current
-    val linkPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.sm, bottom = dimens.dockClearance)
+    val navBottom = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val linkPadding = PaddingValues(start = dimens.lg, end = dimens.lg, top = dimens.sm, bottom = dimens.dockClearance + navBottom)
     Column(Modifier.fillMaxSize().padding(top = dimens.linkContentTop)) {
         NeonTabRow(
             tabs = LINK_TABS,
