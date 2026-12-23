@@ -15,11 +15,15 @@ RMS/FFT-уровни ≤ 30 Гц, WAV `files/audio/`, `CaptureEvent.Started→Le
 `ProdCaptureTranscriber`/`DefaultVoicePttController` (`SttProvider` → `AgentOrchestrator` →
 `TtsProvider` → `AudioTrack`, PTT `LISTENING→THINKING→SPEAKING` в Core), `SessionSummaryGenerator`
 (авто-саммари и стикеры §8.1–8.2, недоступность модели → «не расшифровано»).
-`RECORD_AUDIO` запрашивается в runtime по действию пользователя: удержание PTT в Core
-(`CoreAgentScreen` → `CoreAgentViewModel.onMicPermissionResult`) и кнопка «Записать»/«Стоп» в
-Pulse (`PulseViewModel.onToggleCapture` → `AudioPipelineService.startCapture(PHONE)`/`stopCapture`);
-при отказе запись не стартует и показывается пользовательский текст (`MicPermissionGate`,
-в prod — `AndroidMicPermissionGate`, в demo — `MockMicPermissionGate`). Ограничения E4:
+`RECORD_AUDIO` запрашивается в runtime по действию пользователя: удержание PTT (кнопка дока
+глобальна, поэтому лаунчер `RequestPermission()` один на приложение — в `SpatialShell`,
+результат → `CoreAgentViewModel.onMicPermissionResult`; системный диалог отменяет жест
+удержания, поэтому по выдаче права запись не стартует сама — показывается подсказка
+«удерживайте кнопку микрофона» над доком, а старт происходит при следующем удержании) и кнопка
+«Записать»/«Стоп» в Pulse (`PulseViewModel.onToggleCapture` →
+`AudioPipelineService.startCapture(PHONE)`/`stopCapture`, лаунчер в `SpatialShell`); при отказе
+запись не стартует и показывается пользовательский текст (`MicPermissionGate`, в prod —
+`AndroidMicPermissionGate`, в demo — `MockMicPermissionGate`). Ограничения E4:
 WAV вместо Opus, захват только с микрофона телефона (`BT`/`ESP32`-маршруты — проводки на будущее),
 локальные GigaAM/Piper не подключены (голос требует облачных STT/TTS в AI Hub),
 арбитража единственного владельца микрофона между PTT и захватом сессии пока нет
@@ -86,10 +90,10 @@ Mock `MockAudioPipelineService` (как эталон поведения): `start
   статусом VAD/сессии); `stopSelf()`/`stopForeground(STOP_FOREGROUND_REMOVE)` по
   `stopCapture`. В `onDestroy` — освободить `AudioRecord`/кодек/`WakeLock` (если использовался
   короткий partial wake lock — снимать).
-- Старт захвата в UI: кнопка «Записать»/«Стоп» в Pulse; перед стартом UI запрашивает
-  `RECORD_AUDIO` (`rememberLauncherForActivityResult(RequestPermission())`), результат идёт в
-  `PulseViewModel.onMicPermissionResult`; ошибки захвата (`CaptureEvent.Error`) показываются
-  пользовательским текстом.
+- Старт захвата в UI: кнопка «Записать»/«Стоп» в Pulse; перед стартом запрашивается
+  `RECORD_AUDIO` (`rememberLauncherForActivityResult(RequestPermission())` в `SpatialShell`),
+  результат идёт в `PulseViewModel.onMicPermissionResult`; ошибки захвата (`CaptureEvent.Error`)
+  показываются пользовательским текстом.
 
 ### 2.2. Маршруты и источники
 

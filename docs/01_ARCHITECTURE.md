@@ -222,8 +222,9 @@ Flavor `mode { dimension = "mode"; create("demo"); create("prod") }`, `demo` п�
 ### 3.9. Feature-модули (экраны и ViewModel)
 | Модуль | Экраны | Ключевые ViewModel |
 |---|---|---|
-| `:feature:pulse` | `PulseScreen` (Сегодня/лента + «Записать»/«Стоп» захвата), `DailyDigestScreen`, `RecordingDetailScreen` | `PulseViewModel` (лента, захват, запрос `RECORD_AUDIO`), `RecordingDetailViewModel` |
-| `:feature:core-agent` | `CoreAgentScreen` | `CoreAgentViewModel` (чат, PTT + запрос `RECORD_AUDIO`) |
+| `:feature:pulse` | `PulseScreen` (Сегодня/лента + «Записать»/«Стоп» захвата), `DailyDigestScreen`, `RecordingDetailScreen` | `PulseViewModel` (лента, захват, проверка `RECORD_AUDIO`), `RecordingDetailViewModel` |
+| `:feature:core-agent` | `CoreAgentScreen` | `CoreAgentViewModel` (чат, PTT, проверка `RECORD_AUDIO` и подсказка «удерживайте» после выдачи) |
+| `:app` | `SpatialShell` (лаунчеры `RECORD_AUDIO` для PTT-дока и Pulse), `MainActivity` | — |
 | `:feature:stickers` | `StickersScreen` | `StickersViewModel` |
 | `:feature:vault` | `VaultScreen` (включая поиск и редактор), `VaultGraphScreen` | `VaultViewModel` |
 | `:feature:ai-hub` | `AiHubScreen` (секции: Профили, LLM, LiteRT-LM, Embeddings, STT, TTS) | `AiHubViewModel` |

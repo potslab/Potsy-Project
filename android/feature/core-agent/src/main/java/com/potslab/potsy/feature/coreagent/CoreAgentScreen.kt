@@ -1,8 +1,5 @@
 package com.potslab.potsy.feature.coreagent
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -31,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,19 +81,10 @@ fun CoreAgentScreen(
     onDismissProposal: (String) -> Unit,
     onWikiLink: (String) -> Unit,
     onClearHistory: () -> Unit,
-    onMicPermissionResult: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 84.dp, bottom = 148.dp),
 ) {
     val scroll = rememberScrollState()
-    // RECORD_AUDIO запрашивается только по действию пользователя (нажатие PTT), не при старте.
-    val micPermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            onMicPermissionResult(granted)
-        }
-    LaunchedEffect(state.micPermissionPending) {
-        if (state.micPermissionPending) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-    }
     Column(
         modifier =
             modifier

@@ -55,6 +55,8 @@ data class CoreAgentUiState(
     val voiceReady: Boolean = true,
     /** UI должен запросить системный диалог `RECORD_AUDIO` (пользователь нажал PTT). */
     val micPermissionPending: Boolean = false,
+    /** Подсказка по разрешению микрофона для дока PTT (видна в любом пространстве, не только в Core). */
+    val voiceDockNotice: String? = null,
     val sending: Boolean = false,
     val pendingCall: AgentCallPreview? = null,
     val collapsedTracePanels: Set<String> = emptySet(),
@@ -121,6 +123,9 @@ class CoreAgentViewModel(
     private var repoMessages: List<ChatMessage> = emptyList()
     private var repoTraces: List<ToolTrace> = emptyList()
     private var repoArtifacts: List<ArtifactCard> = emptyList()
+
+    /** Удерживается ли кнопка PTT прямо сейчас (системный диалог отменяет жест → release). */
+    private var pttHeld: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -247,7 +252,9 @@ class CoreAgentViewModel(
     }
 
     fun onPttStart() {
+        pttHeld = true
         if (realVoice && voicePtt != null) {
+            _ui.update { it.copy(voiceDockNotice = null) }
             if (!_ui.value.voiceReady) {
                 voicePtt.refresh()
                 val hint = voicePtt.state.value.notice ?: VOICE_NOT_CONFIGURED
@@ -258,6 +265,7 @@ class CoreAgentViewModel(
                 _ui.update { it.copy(micPermissionPending = true, error = null, statusNote = null) }
                 return
             }
+            _ui.update { it.copy(statusNote = null) }
             voicePtt.press()
             return
         }
@@ -267,26 +275,35 @@ class CoreAgentViewModel(
         }
     }
 
-    /** Результат системного диалога `RECORD_AUDIO`, запрошенного из UI по нажатию PTT. */
+    /**
+     * Результат системного диалога `RECORD_AUDIO`, запрошенного из UI по нажатию PTT.
+     * Системный диалог отменяет жест удержания (release приходит раньше ответа), поэтому
+     * запись стартует только при реально удерживаемой кнопке — иначе показываем подсказку.
+     */
     fun onMicPermissionResult(granted: Boolean) {
         _ui.update { it.copy(micPermissionPending = false) }
         if (!granted) {
-            _ui.update { it.copy(error = MIC_PERMISSION_DENIED, statusNote = null) }
+            _ui.update { it.copy(error = MIC_PERMISSION_DENIED, statusNote = null, voiceDockNotice = MIC_PERMISSION_DENIED) }
             return
         }
         val controller = voicePtt
         if (realVoice && controller != null) {
             if (!_ui.value.voiceReady) {
                 controller.refresh()
-                _ui.update { it.copy(statusNote = VOICE_NOT_CONFIGURED) }
+                _ui.update { it.copy(statusNote = VOICE_NOT_CONFIGURED, voiceDockNotice = VOICE_NOT_CONFIGURED) }
                 return
             }
-            _ui.update { it.copy(error = null) }
-            controller.press()
+            if (pttHeld) {
+                _ui.update { it.copy(error = null, statusNote = null, voiceDockNotice = null) }
+                controller.press()
+            } else {
+                _ui.update { it.copy(error = null, statusNote = MIC_PERMISSION_GRANTED, voiceDockNotice = MIC_PERMISSION_GRANTED) }
+            }
         }
     }
 
     fun onPttRelease() {
+        pttHeld = false
         if (realVoice && voicePtt != null) {
             voicePtt.release()
             return
@@ -355,6 +372,7 @@ class CoreAgentViewModel(
     internal companion object {
         const val VOICE_NOT_CONFIGURED = "Настройте STT и TTS в AI Hub"
         const val MIC_PERMISSION_DENIED = "Нет доступа к микрофону — разрешите доступ в настройках приложения"
+        const val MIC_PERMISSION_GRANTED = "Доступ к микрофону получен — удерживайте кнопку микрофона"
     }
 
     fun acceptProposal(sticker: Sticker) {

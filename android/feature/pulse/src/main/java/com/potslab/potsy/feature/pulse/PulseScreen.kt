@@ -1,8 +1,5 @@
 package com.potslab.potsy.feature.pulse
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,21 +76,12 @@ fun PulseScreen(
     onOpenStickers: () -> Unit,
     onOpenRecording: (String) -> Unit,
     onToggleCapture: () -> Unit = {},
-    onMicPermissionResult: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(start = 16.dp, end = 16.dp, top = 124.dp, bottom = 148.dp),
 ) {
     val scroll = rememberScrollState()
     val colors = LocalPotsyColors.current
     val typography = LocalPotsyTypography.current
-    // RECORD_AUDIO запрашивается только по действию пользователя (кнопка «Записать»).
-    val micPermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            onMicPermissionResult(granted)
-        }
-    LaunchedEffect(state.micPermissionPending) {
-        if (state.micPermissionPending) micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-    }
 
     Column(
         modifier =

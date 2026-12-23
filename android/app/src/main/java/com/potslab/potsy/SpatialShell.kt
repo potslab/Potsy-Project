@@ -1,6 +1,9 @@
 package com.potslab.potsy
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +59,9 @@ import com.potslab.potsy.core.designsystem.components.MorphingCommandDock
 import com.potslab.potsy.core.designsystem.components.NeonTabRow
 import com.potslab.potsy.core.designsystem.components.SpatialDeck
 import com.potslab.potsy.core.designsystem.theme.LocalPotsyColors
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyDimens
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyShapes
+import com.potslab.potsy.core.designsystem.theme.LocalPotsyTypography
 import com.potslab.potsy.core.designsystem.theme.PotsyTheme
 import com.potslab.potsy.core.model.AvatarState
 import com.potslab.potsy.core.model.CompanionLinkState
@@ -64,6 +72,7 @@ import com.potslab.potsy.feature.aihub.AiHubViewModel
 import com.potslab.potsy.feature.companion.CompanionScreen
 import com.potslab.potsy.feature.companion.CompanionViewModel
 import com.potslab.potsy.feature.coreagent.CoreAgentScreen
+import com.potslab.potsy.feature.coreagent.CoreAgentUiState
 import com.potslab.potsy.feature.coreagent.CoreAgentViewModel
 import com.potslab.potsy.feature.pulse.DailyDigestScreen
 import com.potslab.potsy.feature.pulse.PulseScreen
@@ -168,6 +177,23 @@ fun SpatialShell(repos: PotsyRepositories) {
     val settingsState by settingsVm.uiState.collectAsStateWithLifecycle()
     val captureState by repos.audioPipeline.state.collectAsStateWithLifecycle()
 
+    // Один лаунчер RECORD_AUDIO на приложение: PTT-кнопка дока глобальна, поэтому
+    // системный диалог открывается из любого пространства (Pulse/Vault/Stickers/Link/Core).
+    val coreMicPermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            coreVm.onMicPermissionResult(granted)
+        }
+    LaunchedEffect(coreState.micPermissionPending) {
+        if (coreState.micPermissionPending) coreMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    val pulseMicPermissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            pulseVm.onMicPermissionResult(granted)
+        }
+    LaunchedEffect(pulseState.micPermissionPending) {
+        if (pulseState.micPermissionPending) pulseMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
     var spaceName by rememberSaveable { mutableStateOf(PotsySpace.CORE.name) }
     var linkTab by rememberSaveable { mutableIntStateOf(LINK_TAB_COMPANION) }
     var overlay by remember { mutableStateOf<ShellOverlay?>(null) }
@@ -252,7 +278,6 @@ fun SpatialShell(repos: PotsyRepositories) {
                                 overlay = ShellOverlay.Recording(id)
                             },
                             onToggleCapture = pulseVm::onToggleCapture,
-                            onMicPermissionResult = pulseVm::onMicPermissionResult,
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 172.dp, bottom = 152.dp),
                         )
                     PotsySpace.CORE ->
@@ -273,7 +298,6 @@ fun SpatialShell(repos: PotsyRepositories) {
                                 spaceName = PotsySpace.VAULT.name
                             },
                             onClearHistory = coreVm::clearHistory,
-                            onMicPermissionResult = coreVm::onMicPermissionResult,
                             modifier = Modifier.fillMaxSize(),
                         )
                     PotsySpace.STICKERS ->
@@ -365,6 +389,24 @@ fun SpatialShell(repos: PotsyRepositories) {
                 onExpandedChange = { dockExpanded = it },
             )
 
+            // Подсказка по RECORD_AUDIO над доком: должна быть видна из любого пространства,
+            // потому что PTT-кнопка дока доступна везде (в Core её показывает сам экран).
+            voiceDockNotice(coreState, currentSpace)?.let { notice ->
+                Text(
+                    text = notice,
+                    style = LocalPotsyTypography.current.monoSmall,
+                    color = colors.textPrimary,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = LocalPotsyDimens.current.dockHeight + 12.dp)
+                            .clip(LocalPotsyShapes.current.pill)
+                            .background(colors.glassElevated.copy(alpha = 0.92f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+
             AnimatedVisibility(
                 visible = overlay != null,
                 enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.92f),
@@ -444,6 +486,10 @@ fun SpatialShell(repos: PotsyRepositories) {
         }
     }
 }
+
+/** Текст-подсказка над доком: в Core ошибки/статусы рисует сам экран, в остальных — ободок. */
+internal fun voiceDockNotice(state: CoreAgentUiState, currentSpace: PotsySpace): String? =
+    if (currentSpace == PotsySpace.CORE) null else state.voiceDockNotice
 
 @Composable
 private fun LinkTabs(
