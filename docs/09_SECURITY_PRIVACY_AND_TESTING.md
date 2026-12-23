@@ -258,7 +258,9 @@ network security config с исключением для loopback/LAN по вы�
   `pulse` 5, `settings` 4, `stickers` 4, `vault` 5. (На `74b509a` было 258; E2 добавил 18.)
 - Инструментальные (`:core:database:connectedDebugAndroidTest`, AVD `pots_test` API 34): **5/5**
   — `FtsIndexInstrumentedTest` (3: FTS5 на устройстве, маппинг колонок, поиск vault/transcripts),
-  `Migration1To2Test` (2: `MigrationTestHelper` 1→2 — `pinned`+FTS5 и `scheduled_calls`).
+  `Migration1To2Test` (2: `MigrationTestHelper` 1→2 — FTS5 и `scheduled_calls`, схема валидируется
+  через Room `runMigrationsAndValidate`; D-1 закрыт в R2 — DDL `pinned` и индекс удалены из
+  `MIGRATION_1_2`, `schemas/.../2.json` без `pinned`).
 - Сборки на `51ca321` (артефакты в `android/app/build/outputs/apk/`): `assembleDemoDebug`
   (`demo/debug/app-demo-debug.apk`, 20 252 585 Б) и `assembleProdDebug`
   (`prod/debug/app-prod-debug.apk`, 20 966 482 Б); `./gradlew --offline assembleProdDebug

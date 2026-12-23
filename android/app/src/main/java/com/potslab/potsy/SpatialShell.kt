@@ -216,8 +216,9 @@ fun SpatialShell(repos: PotsyRepositories) {
             batteryPercent = companionState.preview.batteryPct,
             esp32Linked = companionState.linkState == CompanionLinkState.LINKED,
             recording = captureState.running,
-            // Единственный источник профиля маршрутизации — политика AI Hub (P1-6).
-            routingProfile = aiHubState.routingProfile,
+            // Единственный источник профиля маршрутизации — routingPolicy «Системы» (P1-6/P1-7);
+            // AI Hub пишет в ту же политику, поэтому HUD и карточка политики не расходятся.
+            routingProfile = settingsState.routingPolicy.profile,
         )
 
     val avatarState =

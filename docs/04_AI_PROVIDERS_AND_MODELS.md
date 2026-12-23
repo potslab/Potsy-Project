@@ -128,6 +128,18 @@ UI (`AiHubRepository`) дополнительно умеет `importLocalModel(u
 `PrivacySettings` (`Privacy.kt`): `airGap: Boolean = false`, `allowCloudFallback: Boolean = false`.
 `AirGapState`: `OFF`, `ON`. Фикстура `SystemFixtures.routingPolicy`: `LOCAL_CLOUD`,
 `allowCloud=true`, `fallbackToCloud=true`, `cloudProviderId="openai"`, `airGap=false`.
+Согласованные seed-значения (R2-fix): `SystemFixtures.privacySettings.allowCloudFallback=true`,
+`AiFixtures.mainLlmConfig.routingProfile=LOCAL_CLOUD`; в prod — `ProdSeed.privacy.allowCloudFallback=true`,
+`ProdSeed.mainLlmConfig.routingProfile=LOCAL_CLOUD`.
+
+Единственный источник профиля и резервного облака (решение R2-fix, P1-6/P1-7):
+`SettingsRepository.routingPolicy` (`RoutingPolicy`). `AiHubRepository.routingProfile` и
+`AiHubRepository.setRoutingProfile` работают через ту же политику (в demo — общий
+`MockRoutingState` для `MockSettingsRepository`/`MockAiHubRepository`, в prod — `ProdAiStore`
+зеркалит `settings.routingPolicy`), HUD читает `routingPolicy.profile`, а
+`PrivacySettings.airGap`/`allowCloudFallback` — зеркала `profile == AIR_GAP` и
+`routingPolicy.fallbackToCloud` (обновляются синхронно на каждом изменении). Тумблер
+«Резервное облако» в «Системе» привязан к `routingPolicy.fallbackToCloud`.
 
 Матрица маршрутизации (реализовать в `RoutingResolver` / оркестраторе, **(план)**):
 
@@ -144,9 +156,10 @@ UI (`AiHubRepository`) дополнительно умеет `importLocalModel(u
   моделей? **Нет:** в Air-Gap загрузка моделей тоже запрещена (сначала выключите Air-Gap).
 - `allowCloud == false` ⇒ облачные провайдеры недоступны независимо от профиля.
 - Fallback на облако допустим только если одновременно `policy.allowCloud`,
-  `policy.fallbackToCloud`, `!privacy.airGap`, `privacy.allowCloudFallback` (см.
-  `PrivacySettings.allowCloudFallback`) — или упростите до `policy`-полей, но зафиксируйте
-  решение в docs и тестах. Mock-провайдер `MockLlmProvider.testConnection` уже моделирует
+  `policy.fallbackToCloud`, `!privacy.airGap`, `privacy.allowCloudFallback`; поскольку
+  `privacy.allowCloudFallback` — зеркало `policy.fallbackToCloud` (R2-fix, см. выше), итоговое
+  решение определяется полями `RoutingPolicy` (docs и тесты `RoutingSyncTest`/`RoutingPolicySyncTest`).
+  Mock-провайдер `MockLlmProvider.testConnection` уже моделирует
   отказ: `AIR_GAP` + непустой `baseUrl` → `ProviderTestResult(ok=false, message="Air-Gap:
   облачный провайдер недоступен")`, а `streamChat` при `AIR_GAP`/пустом `baseUrl` даёт
   `AgentSource.LOCAL`, при удалённом `baseUrl` — `AgentSource.CLOUD`.

@@ -61,6 +61,25 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun cloudFallbackToggleIsBoundToRoutingPolicy() = runTest {
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.routingPolicy.fallbackToCloud).isTrue()
+        assertThat(viewModel.uiState.value.privacy.allowCloudFallback).isTrue()
+
+        viewModel.setAllowCloudFallback(false)
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertThat(state.routingPolicy.fallbackToCloud).isFalse()
+        assertThat(state.privacy.allowCloudFallback).isFalse()
+    }
+
+    @Test
+    fun cloudProviderShowsHumanName() {
+        assertThat(SettingsUiState.cloudProviderLabel("openai")).isEqualTo("OpenAI")
+        assertThat(SettingsUiState.cloudProviderLabel(null)).isEqualTo("не выбран")
+    }
+
+    @Test
     fun addAndRemoveMcpServer() = runTest {
         advanceUntilIdle()
         val initial = viewModel.uiState.value.mcpServers.size

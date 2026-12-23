@@ -74,19 +74,37 @@ BLE-протокол **Potsy Link v1** (`7f3a1c20-5b7e-4c2a-9d14-1a2b3c4d5e01` +
 - Demo-APK ставится и стартует на эмуляторе; экраны 5 пространств и overlay проверены
   скриншотами ревью (K3 — `5f32897`, K4 — `74b509a`).
 
-Проверено в R2 (rework M0 по R1; дата среза 2026-12-23, дерево `/home/al/code/potsy`):
+Проверено в R2-fix (rework M0 по R1 + R2-ревью linus; дата среза 2026-12-23, дерево `/home/al/code/potsy`,
+база коммита `1e322a6` + коммит R2-fix):
 
 - `./gradlew --offline assembleDemoDebug assembleProdDebug testDemoDebugUnitTest testProdDebugUnitTest`
-  → `BUILD SUCCESSFUL`; APK: `app-demo-debug.apk` 20 377 479 Б,
+  → `BUILD SUCCESSFUL` (EXIT=0); APK: `app-demo-debug.apk` 20 656 608 Б,
   `app-prod-debug.apk` 21 229 155 Б.
-- Unit-тесты: 67 XML-сьютов / **432** теста / 0 fail / 0 err / 0 skip (`testDebugUnitTest` всех
-  16 модулей + `testDemoDebugUnitTest` app 4 + `testProdDebugUnitTest` app 4; новые гейты:
-  `UiStringsGateTest` 2, `TelephonyPresentationTest` 9).
-- `./gradlew :core:database:connectedDebugAndroidTest` на AVD `pots_test` (API 34) → **5/5**
-  (`Migration1To2Test` 2 — включая `runMigrationsAndValidate` через Room, `FtsIndexInstrumentedTest` 3).
-- Demo-APK на эмуляторе: 7 кадров в `release/screenshots/m0_r2/` (Core, dock fan, Link, Звонки,
-  предпросмотр звонка, активный звонок, Итоги дня); проверено: шов `GlassCard` отсутствует,
-  иконки статус-бара светлые, HUD со скримом, dev-строк в UI нет.
+- Unit-тесты: 78 XML-файлов (75 уникальных сьюта) / **467** тестов / 0 fail / 0 err / 0 skip
+  (`@Test` в HEAD = 467); новые гейты R2/R2-fix: `UiStringsGateTest` 2, `TelephonyPresentationTest` 9,
+  `RawDpGateTest` 1 (demo+prod — ноль сырых `.dp` в `feature/*/src/main` и `app/src/main`),
+  `RoutingSyncTest` 2, `RoutingPolicySyncTest` 3, `SettingsViewModelTest` 6.
+- `./gradlew --offline :core:database:connectedDebugAndroidTest` на `emulator-5554`
+  (AVD `pots_test`, API 34) → **5/5** (`Migration1To2Test` 2 — включая `runMigrationsAndValidate`
+  через Room, `FtsIndexInstrumentedTest` 3).
+- R2-fix (P1-6/P1-7): единственный источник профиля маршрутизации и резервного облака —
+  `SettingsRepository.routingPolicy`; HUD читает `routingPolicy.profile`; demo-репозитории
+  делят `MockRoutingState`, prod `ProdAiStore` зеркалит `settings.routingPolicy`; seeds mock и
+  prod выровнены (`LOCAL_CLOUD`, `fallbackToCloud=true`, `privacy.allowCloudFallback=true`);
+  тумблер «Резервное облако» привязан к `routingPolicy.fallbackToCloud`; провайдер в карточке
+  политики — человеческое имя (`OpenAI`). Подтверждено `RoutingSyncTest` / `RoutingPolicySyncTest`
+  и кадрами эмулятора: Air-Gap ON → HUD `Air-Gap Local` + политика `Air-Gap Local / запрещены /
+  выключено`; OFF → `Локально → облако` и `включено` у обоих.
+- Demo-APK на эмуляторе: 9 кадров в `release/screenshots/m0_r2_fix/` (Core, dock fan, Итоги дня,
+  Звонки, предпросмотр звонка, активный звонок, Система, карточка политики, Система+Air-Gap);
+  проверено: шов `GlassCard` отсутствует, иконки статус-бара светлые, HUD со скримом, dev-строк
+  в UI нет, `CALL DRAFT`/блоки предпросмотра и активный звонок соответствуют P1-5/P1-8.
+- Ограничение среды (не блокер): Compose-скрин-тест full-width `GlassCard` с коротким `Text`
+  не добавлен — в офлайн-кэше нет `ui-test-junit4 1.10.x` (BOM `2026.03.01` пинит 1.10.6,
+  в кэше максимум 1.9.0, `--offline` не разрешает); инвариант подтверждён реализацией
+  (`matchParentSize()`-подложка + `NeonReactiveBorder(propagateMinConstraints=true)`) и кадрами
+  `03_digest.png`/`05_call_preview.png`.
+- Stale `pinned`/D-1 в docs/09 и docs/10 исправлены; миграция 1→2 без `pinned` (`schemas/.../2.json`).
 
 Проверено на `51ca321` (E2, сверка D2, 2026-12-22):
 

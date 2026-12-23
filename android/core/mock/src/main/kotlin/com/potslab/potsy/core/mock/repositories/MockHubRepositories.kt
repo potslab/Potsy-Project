@@ -65,6 +65,7 @@ class MockAiHubRepository @Inject constructor(
     private val catalog: MockModelCatalogRepository,
     private val clock: ClockProvider,
     private val dispatchers: DispatcherProvider,
+    private val routing: MockRoutingState = MockRoutingState(),
 ) : AiHubRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
@@ -72,7 +73,6 @@ class MockAiHubRepository @Inject constructor(
     private val importCounter = AtomicInteger(0)
     private val resumedModels = ConcurrentHashMap<String, Any>()
 
-    private val _routingProfile = MutableStateFlow(AiFixtures.mainLlmConfig.routingProfile)
     private val _providers = MutableStateFlow(AiFixtures.providers)
     private val _liteRtCatalog = MutableStateFlow(AiFixtures.liteRtCatalog)
     private val _gigaAmCatalog = MutableStateFlow(AiFixtures.gigaAmCatalog)
@@ -87,7 +87,7 @@ class MockAiHubRepository @Inject constructor(
     private val _catalogQuery = MutableStateFlow("")
     private val _previewingVoice = MutableStateFlow<String?>(null)
 
-    override val routingProfile: StateFlow<RoutingProfile> = _routingProfile.asStateFlow()
+    override val routingProfile: StateFlow<RoutingProfile> = routing.profile
 
     override val providers: StateFlow<List<OpenAiProvider>> = _providers.asStateFlow()
 
@@ -120,9 +120,10 @@ class MockAiHubRepository @Inject constructor(
     val previewingVoice: StateFlow<String?> = _previewingVoice.asStateFlow()
 
     override suspend fun setRoutingProfile(profile: RoutingProfile) {
-        _routingProfile.value = profile
-        _mainLlmConfig.update { it.copy(routingProfile = profile) }
-        _backgroundLlmConfig.update { it.copy(routingProfile = profile) }
+        routing.setProfile(profile)
+        val current = routing.policy.value.profile
+        _mainLlmConfig.update { it.copy(routingProfile = current) }
+        _backgroundLlmConfig.update { it.copy(routingProfile = current) }
     }
 
     override suspend fun addProvider(provider: OpenAiProvider): AppResult<Unit> {
@@ -450,6 +451,7 @@ class MockTelephonyRepository @Inject constructor(
 class MockSettingsRepository @Inject constructor(
     private val clock: ClockProvider,
     private val dispatchers: DispatcherProvider,
+    private val routing: MockRoutingState = MockRoutingState(),
 ) : SettingsRepository {
 
     private val _permissions = MutableStateFlow(SystemFixtures.defaultPermissions)
@@ -457,7 +459,20 @@ class MockSettingsRepository @Inject constructor(
     private val _mcpServers = MutableStateFlow(SystemFixtures.mcpServers)
     private val _mcpStatus = MutableStateFlow(SystemFixtures.mcpStatuses)
     private val _networkLog = MutableStateFlow(SystemFixtures.networkLog)
-    private val _routingPolicy = MutableStateFlow(SystemFixtures.routingPolicy)
+
+    init {
+        // Зеркало политики в приватность: Air-Gap ⇔ профиль AIR_GAP, allowCloudFallback ⇔ fallbackToCloud.
+        routing.addListener { policy ->
+            val airGap = policy.profile == RoutingProfile.AIR_GAP
+            _privacy.update { current ->
+                if (current.airGap == airGap && current.allowCloudFallback == policy.fallbackToCloud) {
+                    current
+                } else {
+                    current.copy(airGap = airGap, allowCloudFallback = policy.fallbackToCloud)
+                }
+            }
+        }
+    }
 
     override val permissions: StateFlow<Map<ToolCategory, PermissionLevel>> = _permissions.asStateFlow()
 
@@ -469,21 +484,21 @@ class MockSettingsRepository @Inject constructor(
 
     override val networkLog: StateFlow<List<NetworkLogEntry>> = _networkLog.asStateFlow()
 
-    override val routingPolicy: StateFlow<RoutingPolicy> = _routingPolicy.asStateFlow()
+    override val routingPolicy: StateFlow<RoutingPolicy> = routing.policy
 
     override suspend fun setPermission(category: ToolCategory, level: PermissionLevel) {
         _permissions.update { it + (category to level) }
     }
 
     override suspend fun setAirGap(enabled: Boolean) {
-        _privacy.update { it.copy(airGap = enabled, allowCloudFallback = if (enabled) false else it.allowCloudFallback) }
-        _routingPolicy.update {
+        val current = routing.policy.value
+        val nextPolicy =
             if (enabled) {
-                it.copy(profile = RoutingProfile.AIR_GAP, allowCloud = false, fallbackToCloud = false)
+                current.copy(profile = RoutingProfile.AIR_GAP, allowCloud = false, fallbackToCloud = false)
             } else {
-                it.copy(profile = RoutingProfile.LOCAL_CLOUD, allowCloud = true, fallbackToCloud = true)
+                current.copy(profile = RoutingProfile.LOCAL_CLOUD, allowCloud = true, fallbackToCloud = true)
             }
-        }
+        routing.setPolicy(nextPolicy)
         val entry =
             NetworkLogEntry(
                 id = "nl_airgap_${clock.nowMillis()}",
@@ -498,9 +513,13 @@ class MockSettingsRepository @Inject constructor(
     }
 
     override suspend fun updatePrivacy(settings: PrivacySettings) {
-        val airGapChanged = settings.airGap != _privacy.value.airGap
+        val previous = _privacy.value
         _privacy.value = settings
-        if (airGapChanged) setAirGap(settings.airGap)
+        when {
+            settings.airGap != previous.airGap -> setAirGap(settings.airGap)
+            settings.allowCloudFallback != previous.allowCloudFallback ->
+                routing.setPolicy(routing.policy.value.copy(fallbackToCloud = settings.allowCloudFallback))
+        }
     }
 
     override suspend fun setMcpEnabled(serverId: String, enabled: Boolean) {
@@ -546,7 +565,7 @@ class MockSettingsRepository @Inject constructor(
     }
 
     override suspend fun setRoutingPolicy(policy: RoutingPolicy) {
-        _routingPolicy.value = policy
+        routing.setPolicy(policy)
     }
 
     override suspend fun setBatteryOptimizationExempt(exempt: Boolean) {

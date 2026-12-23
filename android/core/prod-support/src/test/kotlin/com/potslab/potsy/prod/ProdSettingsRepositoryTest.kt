@@ -90,7 +90,7 @@ class ProdSettingsRepositoryTest {
         )
         assertThat(added).isInstanceOf(AppResult.Success::class.java)
         env.settings.setMcpEnabled("web-search", true)
-        val policy = RoutingPolicy(profile = RoutingProfile.CLOUD_LOCAL, allowCloud = true, fallbackToCloud = false, cloudProviderId = "openrouter")
+        val policy = RoutingPolicy(profile = RoutingProfile.CLOUD_LOCAL, allowCloud = true, fallbackToCloud = true, cloudProviderId = "openrouter")
         env.settings.setRoutingPolicy(policy)
 
         val reloaded = env.newSettings()

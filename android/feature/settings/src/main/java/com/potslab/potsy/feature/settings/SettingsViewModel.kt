@@ -44,6 +44,17 @@ data class SettingsUiState(
     companion object {
         val AUTO_DELETE_OPTIONS = listOf(7, 30, 90, 0)
         val LEVELS = PermissionLevel.entries
+
+        /** Человеческое имя облачного провайдера для карточки политики (вместо сырого id). */
+        fun cloudProviderLabel(id: String?): String =
+            when (id?.lowercase()) {
+                null, "" -> "не выбран"
+                "openai" -> "OpenAI"
+                "openrouter" -> "OpenRouter"
+                "lmstudio" -> "LM Studio"
+                "ollama" -> "Ollama"
+                else -> id
+            }
     }
 }
 
@@ -105,8 +116,8 @@ class SettingsViewModel(
     }
 
     fun setAllowCloudFallback(enabled: Boolean) {
-        updatePrivacy { it.copy(allowCloudFallback = enabled) }
-        // Тумблер и активная политика маршрутизации — один источник правды (P1-7).
+        // Активная политика маршрутизации — единственный источник резервного облака (P1-7);
+        // репозиторий зеркалит privacy.allowCloudFallback для RoutingLlmProvider.
         val policy = _ui.value.routingPolicy.copy(fallbackToCloud = enabled)
         _ui.update { it.copy(routingPolicy = policy) }
         viewModelScope.launch { repository.setRoutingPolicy(policy) }

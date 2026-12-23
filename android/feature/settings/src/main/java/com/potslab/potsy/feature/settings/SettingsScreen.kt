@@ -197,9 +197,9 @@ private fun PrivacyCard(state: SettingsUiState, vm: SettingsViewModel) {
             accent = colors.neonAmber,
         )
         PotsySwitchRow(
-            title = "Разрешить облачный fallback",
-            subtitle = "Синхронизируется с активной политикой маршрутизации",
-            checked = state.privacy.allowCloudFallback,
+            title = "Резервное облако",
+            subtitle = "Разрешить облако при недоступности локальной модели",
+            checked = state.routingPolicy.fallbackToCloud,
             onCheckedChange = vm::setAllowCloudFallback,
             accent = colors.neonCyan,
         )
@@ -217,7 +217,7 @@ private fun ActivePolicyCard(policy: RoutingPolicy) {
         }
         PolicyRow(label = "Облачные запросы", value = if (policy.allowCloud) "разрешены" else "запрещены")
         PolicyRow(label = "Резервное облако", value = if (policy.fallbackToCloud) "включено" else "выключено")
-        PolicyRow(label = "Облачный провайдер", value = policy.cloudProviderId ?: "не выбран")
+        PolicyRow(label = "Облачный провайдер", value = SettingsUiState.cloudProviderLabel(policy.cloudProviderId))
     }
 }
 

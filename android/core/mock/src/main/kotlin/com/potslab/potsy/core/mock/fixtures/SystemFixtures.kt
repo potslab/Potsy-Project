@@ -314,7 +314,7 @@ object SystemFixtures {
             encryptDatabase = true,
             autoDeleteAudioDays = 30,
             shareDiagnostics = false,
-            allowCloudFallback = false,
+            allowCloudFallback = true,
             batteryOptimizationExempt = false,
             localMcpServerEnabled = true,
             localMcpPort = 8765,

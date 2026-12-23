@@ -349,7 +349,7 @@ internal object ProdSeed {
             encryptDatabase = true,
             autoDeleteAudioDays = 30,
             shareDiagnostics = false,
-            allowCloudFallback = false,
+            allowCloudFallback = true,
             batteryOptimizationExempt = false,
             localMcpServerEnabled = true,
             localMcpPort = 8765,
@@ -518,7 +518,7 @@ internal object ProdSeed {
             providerName = "LiteRT-LM",
             model = "qwen3-1.7b",
             localModelId = "qwen3-1.7b",
-            routingProfile = RoutingProfile.HYBRID,
+            routingProfile = RoutingProfile.LOCAL_CLOUD,
             systemPrompt = "Ты — Potsy, локальный персональный ассистент. Отвечай кратко и по делу.",
         )
 

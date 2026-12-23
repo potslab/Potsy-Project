@@ -212,7 +212,7 @@ object AiFixtures {
             providerName = "LiteRT-LM",
             model = "qwen3-1.7b",
             localModelId = "qwen3-1.7b",
-            routingProfile = RoutingProfile.HYBRID,
+            routingProfile = RoutingProfile.LOCAL_CLOUD,
             systemPrompt = "Ты — Potsy, локальный персональный ассистент. Отвечай кратко и по делу.",
         )
 

@@ -52,7 +52,7 @@ class ProdAiStore(
     private val loaded = CompletableDeferred<Unit>()
 
     private val _providers = MutableStateFlow(ProdSeed.providers)
-    private val _routingProfile = MutableStateFlow(RoutingProfile.HYBRID)
+    private val _routingProfile = MutableStateFlow(settings.routingPolicy.value.profile)
     private val _mainLlmConfig = MutableStateFlow(ProdSeed.mainLlmConfig)
     private val _backgroundLlmConfig = MutableStateFlow(ProdSeed.backgroundLlmConfig)
     private val _sttSettings = MutableStateFlow(ProdSeed.sttSettings)
@@ -80,6 +80,13 @@ class ProdAiStore(
     val embeddingModelFlow: StateFlow<String> = _embeddingModel.asStateFlow()
 
     init {
+        // Единственный владелец профиля — routingPolicy настроек (P1-6/P1-7): зеркалим его сюда.
+        scope.launch {
+            settings.routingPolicy.collect { policy ->
+                _routingProfile.value = policy.profile
+                rebuildConfigs()
+            }
+        }
         scope.launch {
             try {
                 load()
@@ -100,10 +107,6 @@ class ProdAiStore(
                 runCatching { ProdJson.decodeFromString(PROVIDERS_SERIALIZER, raw) }.getOrNull()
             } ?: ProdSeed.providers
         _providers.value = hydrate(storedProviders.map { it.copy(apiKey = "") })
-        _routingProfile.value =
-            prefs[KEY_ROUTING]?.let { raw ->
-                runCatching { ProdJson.decodeFromString(RoutingProfile.serializer(), raw) }.getOrNull()
-            } ?: RoutingProfile.HYBRID
         mainSelection = decodeSelection(prefs[KEY_MAIN])
         backgroundSelection = decodeSelection(prefs[KEY_BACKGROUND])
         prefs[KEY_STT]?.let { raw ->
@@ -181,22 +184,18 @@ class ProdAiStore(
 
     suspend fun setRoutingProfile(profile: RoutingProfile) {
         ensureLoaded()
-        _routingProfile.value = profile
-        dataStore.edit { prefs ->
-            prefs[KEY_ROUTING] = ProdJson.encodeToString(RoutingProfile.serializer(), profile)
-        }
-        // Единый источник для RoutingLlmProvider/StoreNetworkPolicy: держим RoutingPolicy в синхроне.
         val current = settings.routingPolicy.value
-        settings.setRoutingPolicy(
-            current.copy(
-                profile = profile,
-                allowCloud = if (profile == RoutingProfile.AIR_GAP) false else if (current.profile == RoutingProfile.AIR_GAP) true else current.allowCloud,
-                fallbackToCloud =
-                    if (profile == RoutingProfile.AIR_GAP) false
-                    else if (current.profile == RoutingProfile.AIR_GAP) true
-                    else current.fallbackToCloud,
-            )
-        )
+        val next =
+            when {
+                profile == RoutingProfile.AIR_GAP ->
+                    current.copy(profile = profile, allowCloud = false, fallbackToCloud = false)
+                current.profile == RoutingProfile.AIR_GAP ->
+                    current.copy(profile = profile, allowCloud = true, fallbackToCloud = true)
+                else -> current.copy(profile = profile)
+            }
+        // Политика настроек — единственный источник; её коллектор зеркалит профиль сюда.
+        settings.setRoutingPolicy(next)
+        _routingProfile.value = next.profile
         rebuildConfigs()
     }
 
@@ -319,10 +318,8 @@ class ProdAiStore(
         ensureLoaded()
         val privacy = settings.snapshotPrivacy()
         val policy = settings.routingPolicy.value
-        if (privacy.airGap || policy.profile == RoutingProfile.AIR_GAP || _routingProfile.value == RoutingProfile.AIR_GAP) {
-            return RoutingProfile.AIR_GAP
-        }
-        return if (_routingProfile.value != RoutingProfile.HYBRID) _routingProfile.value else policy.profile
+        if (privacy.airGap || policy.profile == RoutingProfile.AIR_GAP) return RoutingProfile.AIR_GAP
+        return policy.profile
     }
 
     override suspend fun airGapEnabled(): Boolean {
@@ -341,7 +338,6 @@ class ProdAiStore(
 
     private companion object {
         val KEY_PROVIDERS = stringPreferencesKey("ai.providers")
-        val KEY_ROUTING = stringPreferencesKey("ai.routingProfile")
         val KEY_MAIN = stringPreferencesKey("ai.mainSelection")
         val KEY_BACKGROUND = stringPreferencesKey("ai.backgroundSelection")
         val KEY_STT = stringPreferencesKey("ai.stt")

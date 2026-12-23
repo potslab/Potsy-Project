@@ -111,6 +111,7 @@ class ProdSettingsRepository(
                 .getOrNull()
                 ?.let { _routingPolicy.value = it }
         }
+        reconcileRouting()
         prefs[KEY_MCP]?.let { raw ->
             runCatching { ProdJson.decodeFromString(MCP_SERIALIZER, raw) }
                 .getOrNull()
@@ -135,27 +136,35 @@ class ProdSettingsRepository(
 
     override suspend fun updatePrivacy(settings: PrivacySettings) {
         ensureLoaded()
-        if (settings.airGap != _privacy.value.airGap) {
+        val previous = _privacy.value
+        if (settings.airGap != previous.airGap) {
             applyAirGap(settings.airGap, basePrivacy = settings)
         } else {
+            val nextPolicy =
+                if (settings.allowCloudFallback != previous.allowCloudFallback) {
+                    _routingPolicy.value.copy(fallbackToCloud = settings.allowCloudFallback)
+                } else {
+                    _routingPolicy.value
+                }
             _privacy.value = settings
             persistPrivacy()
+            if (nextPolicy != _routingPolicy.value) {
+                _routingPolicy.value = nextPolicy
+                persistRoutingPolicy()
+            }
         }
     }
 
     private suspend fun applyAirGap(enabled: Boolean, basePrivacy: PrivacySettings?) {
         val previous = basePrivacy ?: _privacy.value
-        val nextPrivacy =
-            previous.copy(
-                airGap = enabled,
-                allowCloudFallback = if (enabled) false else previous.allowCloudFallback,
-            )
         val nextPolicy =
             if (enabled) {
                 _routingPolicy.value.copy(profile = RoutingProfile.AIR_GAP, allowCloud = false, fallbackToCloud = false)
             } else {
                 _routingPolicy.value.copy(profile = RoutingProfile.LOCAL_CLOUD, allowCloud = true, fallbackToCloud = true)
             }
+        // privacy.allowCloudFallback — зеркало routingPolicy.fallbackToCloud (RoutingLlmProvider читает оба).
+        val nextPrivacy = previous.copy(airGap = enabled, allowCloudFallback = nextPolicy.fallbackToCloud)
         _privacy.value = nextPrivacy
         _routingPolicy.value = nextPolicy
         dataStore.edit { prefs ->
@@ -219,10 +228,42 @@ class ProdSettingsRepository(
 
     override suspend fun setRoutingPolicy(policy: RoutingPolicy) {
         ensureLoaded()
-        _routingPolicy.value = policy
+        val next =
+            if (policy.profile == RoutingProfile.AIR_GAP) {
+                policy.copy(allowCloud = false, fallbackToCloud = false)
+            } else {
+                policy
+            }
+        _routingPolicy.value = next
+        val nextPrivacy =
+            _privacy.value.copy(
+                airGap = next.profile == RoutingProfile.AIR_GAP,
+                allowCloudFallback = next.fallbackToCloud,
+            )
+        _privacy.value = nextPrivacy
         dataStore.edit { prefs ->
-            prefs[KEY_ROUTING] = ProdJson.encodeToString(RoutingPolicy.serializer(), policy)
+            prefs[KEY_ROUTING] = ProdJson.encodeToString(RoutingPolicy.serializer(), next)
+            prefs[KEY_PRIVACY] = ProdJson.encodeToString(PrivacySettings.serializer(), nextPrivacy)
         }
+    }
+
+    private suspend fun persistRoutingPolicy() {
+        val encoded = ProdJson.encodeToString(RoutingPolicy.serializer(), _routingPolicy.value)
+        dataStore.edit { prefs -> prefs[KEY_ROUTING] = encoded }
+    }
+
+    /** Согласует legacy-данные: профиль AIR_GAP ⇔ privacy.airGap, allowCloudFallback — зеркало fallbackToCloud. */
+    private fun reconcileRouting() {
+        if (_privacy.value.airGap && _routingPolicy.value.profile != RoutingProfile.AIR_GAP) {
+            _routingPolicy.value =
+                _routingPolicy.value.copy(profile = RoutingProfile.AIR_GAP, allowCloud = false, fallbackToCloud = false)
+        }
+        val airGap = _routingPolicy.value.profile == RoutingProfile.AIR_GAP
+        _privacy.value =
+            _privacy.value.copy(
+                airGap = airGap,
+                allowCloudFallback = if (airGap) false else _routingPolicy.value.fallbackToCloud,
+            )
     }
 
     override suspend fun setBatteryOptimizationExempt(exempt: Boolean) {
